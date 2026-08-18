@@ -31,7 +31,15 @@
       "database_id": "c571abc0-908d-4195-99c4-c998922c933e"
     }
   ],
+
     "observability": {
     "enabled": true
-  }
+  },
+
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "my-shelves.com", "custom_domain": true }
+  ]
+}
 }
