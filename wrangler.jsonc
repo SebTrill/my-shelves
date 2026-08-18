@@ -43,9 +43,6 @@
     { "pattern": "my-shelves.com", "custom_domain": true }
   ]
 
-  // Secrets are NOT stored here. Set them once with:
-  //   npx wrangler secret put ANTHROPIC_API_KEY
-  //
   // STEP 2 of deploying: once the-pantries.com is registered and active in your
   // Cloudflare account, uncomment BOTH lines below and run `npm run deploy` again.
   // Until then the site lives at my-shelves.<your-subdomain>.workers.dev.
