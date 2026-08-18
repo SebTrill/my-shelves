@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script>(function(){try{var t=localStorage.getItem('bookLibraryTheme');var ok=['original','dark','pink','light-blue','sage','lavender'];if(ok.indexOf(t)!==-1)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Libraries — My Shelves</title>
+<link rel="icon" href="/favicon.ico" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="header-row">
+      <div class="header-title-block">
+        <p class="eyebrow">Est. Personal Collection</p>
+        <h1>🏛️ My Shelves</h1>
+      </div>
+      <div class="theme-picker" id="theme-picker">
+        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
+        <div class="theme-panel" id="theme-panel"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="page-nav">
+  <div class="page-nav-inner">
+    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
+    <a href="/libraries" class="page-nav-link active" data-page="libraries">📚 Libraries</a>
+    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
+  </div>
+</nav>
+
+<main>
+  <section class="panel">
+    <h2><span class="card-label">Catalog</span>Your libraries</h2>
+    <p class="hint">Pick a library to see its books, shelves, and reading stats — or start a new one.</p>
+
+    <div class="library-gallery" id="library-gallery"></div>
+  </section>
+
+  <footer class="site-footer">Catalogued with care 🕮</footer>
+</main>
+
+<script src="/common.js"></script>
+<script src="/libraries.js"></script>
+</body>
+</html>

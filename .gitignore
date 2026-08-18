@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+library.db
+library.db-shm
+library.db-wal

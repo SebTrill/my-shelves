@@ -1,0 +1,180 @@
+# My Shelves
+
+A tiny personal website for building a catalog of your books by scanning
+barcodes. Works with two kinds of scanners:
+
+- **Your phone/laptop camera** — click "Scan with camera" in the browser.
+- **A USB or Bluetooth handheld barcode scanner** — just plug it in (or pair
+  it) and start scanning; no drivers or special software needed.
+
+When you scan a book's barcode (the one starting with `978` or `979`), the
+app looks up the title, author, publisher, and cover image automatically
+(via the Google Books API, with Open Library as a fallback), and saves it
+to a local library you can search and browse.
+
+The site has four pages, linked from the nav bar at the top: **Add a
+Book** (scanning), **Library** (your catalog), **Check Out** (track
+who's borrowed what), and **Reading Stats** (charts about your reading
+habits). The Library page has two tabs of its own — **All Books** and
+**Bookshelves** — and each bookshelf also has its own page for browsing
+just that shelf.
+
+## 1. Requirements
+
+- [Node.js](https://nodejs.org) version 18 or newer.
+
+## 2. Setup
+
+Open a terminal in this folder and run:
+
+```bash
+npm install
+npm start
+```
+
+Then open **http://localhost:3000** in your browser (it'll take you to the
+Add a Book page).
+
+Your books are stored in a file called `library.db` in this folder — that's
+your whole library. Back it up like any other file (copy it, put it in a
+synced folder, etc.).
+
+## 3. Using a handheld barcode scanner
+
+Almost all USB and Bluetooth barcode scanners work as "HID keyboard
+emulation" devices — to your computer, they look exactly like someone typing
+very fast, followed by pressing Enter. That means:
+
+1. Plug in the scanner (USB) or pair it (Bluetooth), no drivers needed.
+2. On the **Add a Book** page, click into the text box that says "Click
+   here, then scan…" so it's focused (it's focused automatically when the
+   page loads).
+3. Scan a book's barcode. The scanner "types" the ISBN and hits Enter for
+   you — the app looks it up and adds it instantly.
+4. Keep scanning! The box stays focused so you can go through a stack of
+   books quickly. Head to the **Library** page any time to see what you've
+   added.
+
+If your scanner has a "USB HID keyboard" or "USB HID (Keyboard emulation)"
+mode in its manual/settings, make sure that's the mode it's set to (it
+usually is by default).
+
+## 4. Using your camera
+
+Click **"Scan with camera"**. Your browser will ask for camera permission
+the first time — allow it. Point the camera at the barcode on the back of
+the book (not the cover art) until it's detected. This works well on
+phones; on a laptop it depends on webcam quality and lighting.
+
+Note: camera scanning requires either `http://localhost` (works out of the
+box) or `https://` if you ever host this somewhere other than your own
+computer — browsers block camera access on plain `http://` for any
+non-localhost address.
+
+## 5. Reading status, ratings, notes, genre, bookshelves, and tags
+
+On the **Library** page's **All Books** tab, click any book to open its
+detail card, where you can:
+
+- Set its **reading status** — Unread, Reading, or Read. Moving a book to
+  "Reading" records today as its start date (shown right on the card); moving
+  it on to "Read" closes that out and logs a reading session (start date,
+  finish date, and how many days it took), which is what powers the pace and
+  "read over time" charts on the Reading Stats page. If a book gets reread,
+  each Reading → Read cycle adds another entry to its reading history.
+- Give it a **star rating** (1–5) and jot free-form **notes/comments**.
+- Check its **genre** — this fills in automatically from the book's category
+  data when you scan it (Google Books / Open Library), but you can always
+  edit it or set whether it's Fiction/Nonfiction yourself. Manually-added
+  books (no barcode) start with no genre until you set one.
+- Add or remove **tags** (free-form — type a name and hit Add; existing tags
+  autocomplete).
+- Check or uncheck **bookshelves** to file the book onto one or more of
+  them.
+
+The shelf bar above the grid lets you jump straight to one shelf, and the
+status filter, genre dropdown, and tag dropdown all combine with it and with
+the search box (which also matches genre) — so you can, say, filter to
+unread Fantasy books tagged "sci-fi" on your "To Read" shelf all at once.
+Click **"+ New shelf"** to create one.
+
+## 6. The Bookshelves tab
+
+Switch to the **Bookshelves** tab on the Library page to see your shelves
+laid out like, well, shelves — each one as a horizontal row of covers.
+Click a book to edit it, or **"View all"** to open that shelf's own page,
+which has its own search box and tag filter scoped to just that shelf's
+books. Deleting a shelf (from either the Bookshelves tab or a shelf's own
+page) only un-shelves its books — it doesn't delete them from your library.
+
+## 7. Books that don't scan
+
+Some older or self-published books don't have their metadata in Google
+Books or Open Library. If a scan comes back "No book found," click **"Add a
+book manually"** below the scan box and fill in the details yourself.
+
+## 8. Reading Stats
+
+The **Reading Stats** page turns your reading history into charts:
+
+- A **date range** (From / To) at the top filters every chart on the page to
+  books you finished in that window — leave it blank for all-time. (Star
+  ratings are shown all-time regardless of the range, since a rating isn't
+  tied to a date.)
+- Charts cover books & pages read by tag, reading pace (slow/moderate/fast,
+  based on pages per day), book length, fiction vs. nonfiction, books by
+  genre, tags on books you've read, your most-read authors, books & pages
+  read per month, and your star rating distribution.
+- **Your reading, wrapped** at the bottom is a year-by-year summary — pick a
+  year to see that year's highlights (books finished, pages turned, top
+  genre, most-read author, fastest read, longest book), and the two charts
+  below it compare every year you have data for, with the selected year
+  highlighted.
+
+Charts only include books with a completed reading session — see the note
+in section 5 about moving a book through **Reading → Read** to log one.
+
+## 9. Making it available on your phone / other devices at home
+
+By default the app only listens on your computer (`localhost`). To reach it
+from your phone on the same Wi-Fi network:
+
+1. Find your computer's local IP address (e.g. `192.168.1.42`).
+2. On your phone's browser, go to `http://192.168.1.42:3000`.
+
+(This only works while your computer is on and the server is running, and
+only within your home network — it isn't exposed to the internet.)
+
+## 10. Project structure
+
+```
+book-scanner-library/
+├── server.js               Express server, SQLite database, and the API
+├── package.json
+├── public/
+│   ├── add.html / add.js              Add a Book page (scan + manual add)
+│   ├── library.html / library.js      Library page (All Books + Bookshelves tabs)
+│   ├── shelf.html / shelf.js          Single bookshelf page (/shelf/:id)
+│   ├── checkout.html / checkout.js    Check Out page
+│   ├── stats.html / stats.js          Reading Stats page (charts + Wrapped)
+│   ├── common.js                      Tiny shared helpers (escapeHtml, etc.)
+│   ├── book-ui.js                     Shared book card + detail modal (library & shelf pages)
+│   ├── style.css
+│   ├── vendor-html5-qrcode.min.js     Barcode-decoding library (for the camera)
+│   └── vendor-chart.min.js            Charting library (for Reading Stats)
+└── library.db               Created automatically — your book data
+```
+
+## 11. Customizing
+
+- **Colors/branding**: edit the CSS variables at the top of
+  `public/style.css`.
+- **What data is stored per book**: edit the `books` table definition and
+  the `lookupBook()` function in `server.js`.
+- **Reading pace thresholds**: the "slow / moderate / fast" cutoffs (pages
+  per day) live as `PACE_FAST_MIN` and `PACE_MODERATE_MIN` near the top of
+  the Reading Stats section in `server.js`.
+- **Deploying somewhere other than your own computer**: this app has no
+  authentication, so if you host it anywhere reachable by others, put it
+  behind a login or a private network (e.g. a Tailscale network) first —
+  otherwise anyone who finds the URL could edit your library.

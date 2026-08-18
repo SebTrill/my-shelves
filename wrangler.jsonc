@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-shelves",
+  "main": "worker.js",
+  "compatibility_date": "2026-08-18",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Express unconditionally requires body-parser -> raw-body -> iconv-lite
+  // at module load time, and iconv-lite's real implementation crashes under
+  // the Workers Node compat runtime. We don't need real multi-charset
+  // transcoding (only UTF-8 JSON bodies), so this swaps in a tiny stub —
+  // see iconv-lite-stub.js for details.
+  "alias": {
+    "iconv-lite": "./iconv-lite-stub.js"
+  },
+
+  // Static frontend (HTML/CSS/JS) — served directly by Cloudflare's assets
+  // layer for literal file paths; anything else falls through to worker.js.
+  "assets": {
+    "directory": "./public/",
+    "binding": "ASSETS"
+  },
+
+  // D1 database binding. `database_id` is a placeholder — after running
+  // `wrangler d1 create my-shelves-db`, paste the real id it prints here
+  // (see DEPLOYMENT-D1.md).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "my-shelves-db",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ]
+}

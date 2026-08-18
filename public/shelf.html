@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script>(function(){try{var t=localStorage.getItem('bookLibraryTheme');var ok=['original','dark','pink','light-blue','sage','lavender'];if(ok.indexOf(t)!==-1)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bookshelf — My Shelves</title>
+<link rel="icon" href="/favicon.ico" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="header-row">
+      <div class="header-title-block">
+        <p class="eyebrow">Est. Personal Collection</p>
+        <h1>🏛️ My Shelves</h1>
+      </div>
+      <div class="theme-picker" id="theme-picker">
+        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
+        <div class="theme-panel" id="theme-panel"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="page-nav">
+  <div class="page-nav-inner">
+    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
+    <a href="/libraries" class="page-nav-link active" data-page="libraries">📚 Libraries</a>
+    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
+  </div>
+</nav>
+
+<nav class="hub-tabs" id="shelf-page-nav">
+  <a href="/libraries" class="hub-tab-btn" id="shelf-nav-library" type="button">📚 Library</a>
+  <a href="/libraries#stats" class="hub-tab-btn" id="shelf-nav-stats" type="button">📊 Reading Stats</a>
+</nav>
+
+<main>
+  <section class="panel">
+    <a href="#" id="back-to-library-link" class="back-link">← Back to Library</a>
+
+    <div id="shelf-not-found" class="empty" style="display:none; padding:40px 0;">
+      This bookshelf doesn't exist anymore. <a href="#" id="not-found-back-link">Back to your bookshelves</a>.
+    </div>
+
+    <div id="shelf-content">
+      <div class="shelf-page-header">
+        <span class="shelf-row-dot" id="shelf-dot"></span>
+        <h2 id="shelf-title">Bookshelf</h2>
+        <span class="shelf-row-count" id="shelf-count"></span>
+        <button id="delete-shelf-btn" class="shelf-row-delete" type="button">Delete shelf</button>
+      </div>
+
+      <div class="library-toolbar shelf-toolbar">
+        <input id="search" type="search" placeholder="Search this shelf by title, author, ISBN, or genre…" />
+        <select id="tag-filter" class="tag-filter-select">
+          <option value="">All tags</option>
+        </select>
+        <select id="genre-filter" class="genre-filter-select">
+          <option value="">All genres</option>
+        </select>
+      </div>
+
+      <div class="count" id="count"></div>
+      <div id="grid" class="grid"></div>
+    </div>
+  </section>
+
+  <footer class="site-footer">Catalogued with care 🕮</footer>
+</main>
+
+<div id="book-modal" class="modal-overlay">
+  <div class="modal">
+    <button class="modal-close" id="modal-close" type="button" title="Close">✕</button>
+
+    <div class="modal-header">
+      <div class="modal-cover-wrap">
+        <div class="modal-cover" id="modal-cover"></div>
+        <button class="modal-cover-edit-btn" id="modal-cover-edit-btn" type="button" title="Change cover">✎</button>
+      </div>
+      <div class="modal-header-info">
+        <h3 id="modal-title"></h3>
+        <p id="modal-authors" class="modal-authors"></p>
+      </div>
+    </div>
+
+    <div class="cover-edit-panel" id="modal-cover-edit-panel">
+      <div class="cover-edit-row">
+        <input type="text" id="modal-cover-url-input" placeholder="Paste an image URL…" autocomplete="off" />
+        <label class="cover-upload-btn">
+          📁 Upload
+          <input type="file" id="modal-cover-upload-input" accept="image/*" hidden />
+        </label>
+      </div>
+      <div class="cover-edit-preview-row" id="modal-cover-preview-row" style="display:none;">
+        <div class="cover-edit-preview" id="modal-cover-preview"></div>
+        <span class="cover-edit-preview-label">New image ready to save</span>
+      </div>
+      <div class="cover-edit-actions">
+        <button id="modal-cover-save" class="primary" type="button">Save cover</button>
+        <button id="modal-cover-remove" class="ghost-btn" type="button">Remove cover</button>
+        <button id="modal-cover-cancel" class="ghost-btn" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <div class="modal-tabs" id="modal-tabs">
+      <button class="modal-tab-btn active" data-modal-tab="reading" type="button">📖 Reading</button>
+      <button class="modal-tab-btn" data-modal-tab="details" type="button">🏷️ Details</button>
+      <button class="modal-tab-btn" data-modal-tab="notes" type="button">📝 Notes</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="modal-tab-panel active" data-modal-panel="reading">
+        <div class="modal-section">
+          <div class="modal-section-label">Reading status</div>
+          <div class="status-toggle" id="modal-status-toggle">
+            <button data-status="unread" type="button">📕 Unread</button>
+            <button data-status="reading" type="button">📖 Reading</button>
+            <button data-status="read" type="button">✓ Read</button>
+          </div>
+          <p class="reading-meta" id="modal-reading-meta"></p>
+          <div class="reading-date-edit" id="modal-reading-date-edit" style="display:none;">
+            <label>Started <input type="date" id="modal-started-input" /></label>
+            <button id="modal-started-save" type="button">Save</button>
+          </div>
+          <div class="reading-history" id="modal-reading-history"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Rating</div>
+          <div class="star-rating" id="modal-rating"></div>
+        </div>
+      </div>
+
+      <div class="modal-tab-panel" data-modal-panel="details">
+        <div class="modal-section">
+          <div class="modal-section-label">Genre</div>
+          <div class="genre-edit-row">
+            <input id="modal-genre-input" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
+            <datalist id="genre-suggestions"></datalist>
+            <select id="modal-fiction-type">
+              <option value="Unknown">Fiction or nonfiction?</option>
+              <option value="Fiction">Fiction</option>
+              <option value="Nonfiction">Nonfiction</option>
+            </select>
+            <button id="modal-genre-save" type="button">Save</button>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Tags</div>
+          <div id="modal-tags" class="chip-list"></div>
+          <form id="modal-tag-form" class="inline-add-form">
+            <input id="modal-tag-input" placeholder="Add a tag…" autocomplete="off" list="tag-suggestions" />
+            <datalist id="tag-suggestions"></datalist>
+            <button type="submit">Add</button>
+          </form>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Bookshelves</div>
+          <div id="modal-shelves" class="checkbox-list"></div>
+        </div>
+      </div>
+
+      <div class="modal-tab-panel" data-modal-panel="notes">
+        <div class="modal-section">
+          <div class="modal-section-label">Notes</div>
+          <textarea id="modal-notes" class="notes-textarea" rows="6" placeholder="Your thoughts, quotes, anything worth remembering…"></textarea>
+          <button id="modal-notes-save" class="save-notes-btn" type="button">Save notes</button>
+        </div>
+      </div>
+
+      <div id="modal-status" class="modal-status"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script src="/book-ui.js"></script>
+<script src="/shelf.js"></script>
+</body>
+</html>

@@ -1,0 +1,483 @@
+// checkout.js — the "Check Out" page: a library picker, scan-to-find, who
+// has which book and returns, plus a borrower-focused "Reading Stats" tab.
+// Depends on common.js + book-ui.js (+ vendored html5-qrcode for camera scan).
+
+const checkoutStatusEl = document.getElementById('checkout-status');
+const checkedOutListEl = document.getElementById('checked-out-list');
+const availableListEl = document.getElementById('available-list');
+const checkoutSearchEl = document.getElementById('checkout-search');
+const librarySelectRowEl = document.getElementById('library-select-row');
+
+let CURRENT_LIBRARY = new URLSearchParams(location.search).get('lib') || 'personal';
+let checkoutBooksCache = [];
+let checkoutBooksById = {};
+
+function showCheckoutStatus(message, type = 'pending') {
+  checkoutStatusEl.textContent = message;
+  checkoutStatusEl.className = type;
+}
+
+// ============================================================
+// Select Library row (Personal / School / … — no "All", no "Add new
+// library": checking a book out needs one concrete library so scanning
+// never has to guess which library's copy of an ISBN you mean).
+// ============================================================
+function renderLibrarySelectRow() {
+  librarySelectRowEl.innerHTML = librariesCache
+    .map(
+      (lib) => `
+        <button class="library-select-chip${CURRENT_LIBRARY === lib.slug ? ' active' : ''}" data-lib="${lib.slug}" type="button">
+          ${lib.icon} ${escapeHtml(lib.name)}
+        </button>
+      `
+    )
+    .join('');
+}
+
+librarySelectRowEl.addEventListener('click', (e) => {
+  const chip = e.target.closest('.library-select-chip[data-lib]');
+  if (!chip || chip.dataset.lib === CURRENT_LIBRARY) return;
+  CURRENT_LIBRARY = chip.dataset.lib;
+  const url = new URL(location.href);
+  url.searchParams.set('lib', CURRENT_LIBRARY);
+  history.pushState(null, '', url);
+  renderLibrarySelectRow();
+  loadCheckoutTab();
+  if (currentSubTab() === 'stats') loadCheckoutStats();
+});
+
+// ============================================================
+// Check Out / Reading Stats sub-nav
+// ============================================================
+const checkoutHubTabsEl = document.getElementById('checkout-hub-tabs');
+const checkoutHubPanels = document.querySelectorAll('#checkout-panel-checkout, #checkout-panel-stats');
+let checkoutStatsInitialized = false;
+
+function currentSubTab() {
+  return (location.hash || '').slice(1) === 'stats' ? 'stats' : 'checkout';
+}
+
+function activateCheckoutHub(name) {
+  checkoutHubTabsEl.querySelectorAll('.hub-tab-btn[data-subtab]').forEach((b) => b.classList.toggle('active', b.dataset.subtab === name));
+  checkoutHubPanels.forEach((p) => p.classList.toggle('active', p.dataset.subtab === name));
+  if (name === 'stats' && !checkoutStatsInitialized) {
+    checkoutStatsInitialized = true;
+    loadCheckoutStats();
+  }
+}
+
+checkoutHubTabsEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.hub-tab-btn[data-subtab]');
+  if (!btn) return;
+  location.hash = btn.dataset.subtab === 'stats' ? 'stats' : '';
+});
+
+window.addEventListener('hashchange', () => activateCheckoutHub(currentSubTab()));
+
+// ============================================================
+// Book modal (checkout context: Details + Borrowing tabs only)
+// ============================================================
+const bookModal = initBookModal({
+  library: () => CURRENT_LIBRARY,
+  context: 'checkout',
+  onChange: async () => {
+    await loadCheckoutTab();
+    if (currentSubTab() === 'stats') loadCheckoutStats();
+  },
+});
+
+// ============================================================
+// Scan to find — the library is already chosen above, so a scanned ISBN
+// either matches a book in THIS library (open it) or it doesn't exist here.
+// ============================================================
+initBarcodeScanner({
+  hardwareInput: document.getElementById('hardware-input'),
+  cameraToggle: document.getElementById('camera-toggle'),
+  cameraWrap: document.getElementById('camera-wrap'),
+  readerId: 'reader',
+  onStatus: showCheckoutStatus,
+  onDecode: async (raw) => {
+    const isbn = (raw || '').trim();
+    if (!isbn) return;
+    showCheckoutStatus(`Looking up ${isbn}…`, 'pending');
+    try {
+      const res = await fetch(`/api/books/by-isbn/${encodeURIComponent(isbn)}?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        showCheckoutStatus(data.error || `No book with that ISBN in this library.`, 'err');
+        return;
+      }
+      showCheckoutStatus(`Found "${data.book.title}" ✓`, 'ok');
+      checkoutBooksById[data.book.id] = data.book;
+      bookModal.open(data.book);
+    } catch (err) {
+      showCheckoutStatus('Network error — is the server running?', 'err');
+    }
+  },
+});
+
+// ============================================================
+// Checked-out / available lists
+// ============================================================
+function isOverdue(book) {
+  if (!book.due_at) return false;
+  const due = new Date(`${book.due_at}T23:59:59`);
+  return !Number.isNaN(due.getTime()) && due < new Date();
+}
+
+function checkedOutItem(book) {
+  const overdue = isOverdue(book);
+  const dueText = book.due_at
+    ? `due ${escapeHtml(book.due_at)}${overdue ? ' <span class="badge-overdue">Overdue</span>' : ''}`
+    : 'no due date';
+
+  return `
+    <div class="checkout-item${overdue ? ' overdue' : ''}" data-id="${book.id}">
+      <div class="thumb" ${coverStyleAttr(book)}></div>
+      <div class="meta">
+        <div class="title">${escapeHtml(book.title || 'Untitled')}</div>
+        <div class="authors">${escapeHtml(book.authors || '')}</div>
+        <div class="borrower-line">Checked out to ${escapeHtml(book.borrower || 'someone')} — ${dueText}</div>
+      </div>
+      <button class="return-btn" data-id="${book.id}" type="button">↩ Return</button>
+    </div>
+  `;
+}
+
+function availableItem(book) {
+  return `
+    <div class="checkout-item" data-id="${book.id}">
+      <div class="thumb" ${coverStyleAttr(book)}></div>
+      <div class="meta">
+        <div class="title">${escapeHtml(book.title || 'Untitled')}</div>
+        <div class="authors">${escapeHtml(book.authors || '')}</div>
+      </div>
+      <form class="checkout-form" data-id="${book.id}">
+        <input name="borrower" placeholder="Borrower name" autocomplete="off" required />
+        <input name="due_at" type="date" />
+        <button type="submit" class="primary">Check Out</button>
+      </form>
+    </div>
+  `;
+}
+
+function renderCheckoutLists() {
+  const checkedOut = checkoutBooksCache.filter((b) => b.status === 'checked_out');
+
+  const q = checkoutSearchEl.value.trim().toLowerCase();
+  const available = checkoutBooksCache.filter((b) => {
+    if (b.status === 'checked_out') return false;
+    if (!q) return true;
+    return (
+      (b.title || '').toLowerCase().includes(q) ||
+      (b.authors || '').toLowerCase().includes(q) ||
+      (b.isbn || '').toLowerCase().includes(q)
+    );
+  });
+
+  checkedOutListEl.innerHTML = checkedOut.length
+    ? checkedOut.map(checkedOutItem).join('')
+    : `<div class="empty">Nothing checked out right now.</div>`;
+
+  availableListEl.innerHTML = available.length
+    ? available.map(availableItem).join('')
+    : `<div class="empty">No matching books.</div>`;
+}
+
+async function loadCheckoutTab() {
+  try {
+    const res = await fetch(`/api/books?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+    checkoutBooksCache = await res.json();
+    checkoutBooksById = {};
+    checkoutBooksCache.forEach((b) => (checkoutBooksById[b.id] = b));
+    renderCheckoutLists();
+  } catch (err) {
+    showCheckoutStatus('Network error — is the server running?', 'err');
+    console.error(err);
+  }
+}
+
+// Clicking anywhere on a list item (other than the Return button, or the
+// check-out form's own inputs/button) opens the book's detail popup.
+checkedOutListEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.return-btn');
+  if (btn) {
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/books/${btn.dataset.id}/checkin`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        showCheckoutStatus(data.error || 'Could not return this book.', 'err');
+        btn.disabled = false;
+        return;
+      }
+      showCheckoutStatus(`Returned "${data.book.title}" ✓`, 'ok');
+      await loadCheckoutTab();
+    } catch (err) {
+      showCheckoutStatus('Network error — is the server running?', 'err');
+      btn.disabled = false;
+    }
+    return;
+  }
+
+  const item = e.target.closest('.checkout-item');
+  if (item) {
+    const book = checkoutBooksById[Number(item.dataset.id)];
+    if (book) bookModal.open(book);
+  }
+});
+
+availableListEl.addEventListener('submit', async (e) => {
+  const form = e.target.closest('.checkout-form');
+  if (!form) return;
+  e.preventDefault();
+
+  const fd = new FormData(form);
+  const payload = Object.fromEntries(fd.entries());
+  const submitBtn = form.querySelector('button');
+  submitBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/books/${form.dataset.id}/checkout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showCheckoutStatus(data.error || 'Could not check out this book.', 'err');
+      submitBtn.disabled = false;
+      return;
+    }
+    showCheckoutStatus(`Checked out "${data.book.title}" to ${data.book.borrower} ✓`, 'ok');
+    await loadCheckoutTab();
+  } catch (err) {
+    showCheckoutStatus('Network error — is the server running?', 'err');
+    submitBtn.disabled = false;
+  }
+});
+
+availableListEl.addEventListener('click', (e) => {
+  // Ignore clicks on the check-out form's own controls — only open the
+  // modal for clicks elsewhere on the card (thumbnail, title, authors).
+  if (e.target.closest('form')) return;
+  const item = e.target.closest('.checkout-item');
+  if (item) {
+    const book = checkoutBooksById[Number(item.dataset.id)];
+    if (book) bookModal.open(book);
+  }
+});
+
+checkoutSearchEl.addEventListener('input', renderCheckoutLists);
+
+// ============================================================
+// Reading Stats sub-tab (borrower stats) — same chart-drawing approach as
+// the Libraries page's Reading Stats, scoped to checkout_history instead of
+// reading_sessions.
+// ============================================================
+function chartColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => {
+    const val = cs.getPropertyValue(name);
+    return val && val.trim() ? val.trim() : fallback;
+  };
+  return {
+    green: v('--chart-green', '#1f7d4f'),
+    gold: v('--chart-gold', '#a8720a'),
+    blue: v('--chart-blue', '#2f6fb8'),
+    maroon: v('--chart-maroon', '#a8394a'),
+    ink: v('--chart-ink', '#2c2114'),
+    muted: v('--chart-muted', '#6f6047'),
+    grid: v('--chart-grid', '#e3d6b4'),
+    axis: v('--chart-axis', '#c3ac7c'),
+    tooltipBg: v('--chart-tooltip-bg', '#fffdf7'),
+  };
+}
+
+let C = chartColors();
+function refreshChartTheme() {
+  C = chartColors();
+  Chart.defaults.font.family = '"Lora", Georgia, serif';
+  Chart.defaults.color = C.muted;
+  Chart.defaults.borderColor = C.grid;
+}
+refreshChartTheme();
+
+function baseScales(extra = {}) {
+  return {
+    x: { grid: { display: false }, border: { color: C.axis }, ticks: { color: C.muted, font: { size: 11 } } },
+    y: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { color: C.muted, font: { size: 11 }, precision: 0 } },
+    ...extra,
+  };
+}
+
+function tooltipTheme() {
+  return {
+    backgroundColor: C.tooltipBg,
+    titleColor: C.ink,
+    bodyColor: C.ink,
+    borderColor: C.axis,
+    borderWidth: 1,
+    titleFont: { family: '"Playfair Display", Georgia, serif', weight: '700' },
+    bodyFont: { family: '"Lora", Georgia, serif' },
+    padding: 10,
+    cornerRadius: 6,
+    displayColors: false,
+  };
+}
+
+function drawBarChart(canvasId, labels, data, color, { horizontal = false } = {}) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  el._chart = new Chart(el, {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: color, borderRadius: 4, maxBarThickness: 46 }] },
+    options: {
+      indexAxis: horizontal ? 'y' : 'x',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: tooltipTheme() },
+      scales: horizontal
+        ? baseScales({
+            x: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { color: C.muted, precision: 0 } },
+            y: { grid: { display: false }, border: { color: C.axis }, ticks: { color: C.muted } },
+          })
+        : baseScales(),
+    },
+  });
+  return el._chart;
+}
+
+function linearTrend(values) {
+  const n = values.length;
+  if (n < 2) return values.slice();
+  const xMean = (n - 1) / 2;
+  const yMean = values.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (i - xMean) * (values[i] - yMean);
+    den += (i - xMean) * (i - xMean);
+  }
+  const slope = den === 0 ? 0 : num / den;
+  const intercept = yMean - slope * xMean;
+  return values.map((_, i) => Math.max(0, slope * i + intercept));
+}
+
+function monthLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(y, (m || 1) - 1, 1));
+  return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function drawLineTrendChart(canvasId, monthKeys, data, color) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  const trend = linearTrend(data);
+  el._chart = new Chart(el, {
+    type: 'line',
+    data: {
+      labels: monthKeys.map(monthLabel),
+      datasets: [
+        { label: 'Actual', data, borderColor: color, backgroundColor: color, pointRadius: 3, pointHoverRadius: 5, borderWidth: 2, tension: 0.25, fill: false },
+        { label: 'Trend', data: trend, borderColor: C.muted, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: 0, fill: false },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { color: C.muted, font: { family: '"Lora", Georgia, serif', size: 11 }, boxWidth: 18, boxHeight: 2, padding: 12 } },
+        tooltip: tooltipTheme(),
+      },
+      scales: baseScales(),
+    },
+  });
+  return el._chart;
+}
+
+function statTile(value, label) {
+  return `<div class="stat-tile"><div class="stat-tile-value">${value}</div><div class="stat-tile-label">${label}</div></div>`;
+}
+
+const checkoutStatsFromEl = document.getElementById('checkout-stats-from');
+const checkoutStatsToEl = document.getElementById('checkout-stats-to');
+const checkoutStatsClearBtn = document.getElementById('checkout-stats-clear-range');
+const checkoutStatsKpiRowEl = document.getElementById('checkout-stats-kpi-row');
+const checkoutStatsEmptyEl = document.getElementById('checkout-stats-empty');
+const checkoutStatsChartsEl = document.getElementById('checkout-stats-charts');
+
+let lastCheckoutStats = null;
+
+async function loadCheckoutStats() {
+  const params = new URLSearchParams();
+  if (checkoutStatsFromEl.value) params.set('from', checkoutStatsFromEl.value);
+  if (checkoutStatsToEl.value) params.set('to', checkoutStatsToEl.value);
+  params.set('library', CURRENT_LIBRARY);
+  const res = await fetch(`/api/checkout-stats?${params.toString()}`);
+  const data = await res.json();
+  lastCheckoutStats = data;
+  renderCheckoutStats(data);
+}
+
+function renderCheckoutStats(data) {
+  refreshChartTheme();
+
+  const hasData = data.totals.totalCheckouts > 0;
+  checkoutStatsEmptyEl.style.display = hasData ? 'none' : '';
+  checkoutStatsChartsEl.style.display = hasData ? '' : 'none';
+
+  checkoutStatsKpiRowEl.innerHTML = [
+    statTile(data.totals.totalCheckouts, 'Total checkouts'),
+    statTile(data.totals.distinctBorrowers, 'Different borrowers'),
+    statTile(data.totals.currentlyOut, 'Currently out'),
+    statTile(data.totals.avgRating ? data.totals.avgRating.toFixed(1) + ' ★' : '—', `Avg rating (${data.totals.ratedCount} rated)`),
+  ].join('');
+
+  if (!hasData) return;
+
+  drawBarChart('chart-top-borrowers', data.topBorrowers.map((b) => b.borrower), data.topBorrowers.map((b) => b.count), C.green, { horizontal: true });
+  document.getElementById('note-top-borrowers').textContent = data.topBorrowersDropped
+    ? `+${data.topBorrowersDropped} more borrower${data.topBorrowersDropped === 1 ? '' : 's'} not shown (top 10).`
+    : '';
+
+  drawBarChart('chart-most-borrowed', data.mostBorrowedBooks.map((b) => b.title), data.mostBorrowedBooks.map((b) => b.count), C.blue, { horizontal: true });
+  document.getElementById('note-most-borrowed').textContent = data.mostBorrowedBooksDropped
+    ? `+${data.mostBorrowedBooksDropped} more book${data.mostBorrowedBooksDropped === 1 ? '' : 's'} not shown (top 10).`
+    : '';
+
+  const avgRatingTile = document.getElementById('checkout-avg-rating-tile');
+  avgRatingTile.innerHTML = data.totals.avgRating
+    ? `<span class="avg-rating-value">${data.totals.avgRating.toFixed(1)} ★</span><span class="avg-rating-caption">average across ${data.totals.ratedCount} rated borrow${data.totals.ratedCount === 1 ? '' : 's'}</span>`
+    : `<span class="avg-rating-caption">No borrower ratings yet.</span>`;
+  drawBarChart('chart-borrower-ratings', ['1★', '2★', '3★', '4★', '5★'], data.ratingDistribution.map((r) => r.count), C.maroon);
+
+  drawLineTrendChart('chart-checkouts-months', data.overTime.map((m) => m.month), data.overTime.map((m) => m.count), C.green);
+}
+
+checkoutStatsFromEl.addEventListener('change', loadCheckoutStats);
+checkoutStatsToEl.addEventListener('change', loadCheckoutStats);
+checkoutStatsClearBtn.addEventListener('click', () => {
+  checkoutStatsFromEl.value = '';
+  checkoutStatsToEl.value = '';
+  loadCheckoutStats();
+});
+
+window.__onThemeChange = function () {
+  if (lastCheckoutStats) renderCheckoutStats(lastCheckoutStats);
+};
+
+// ============================================================
+// Init
+// ============================================================
+(async function init() {
+  await fetchLibraries();
+  if (!librariesCache.some((l) => l.slug === CURRENT_LIBRARY)) {
+    CURRENT_LIBRARY = librariesCache.length ? librariesCache[0].slug : 'personal';
+  }
+  renderLibrarySelectRow();
+  await loadCheckoutTab();
+  activateCheckoutHub(currentSubTab());
+})();

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script>(function(){try{var t=localStorage.getItem('bookLibraryTheme');var ok=['original','dark','pink','light-blue','sage','lavender'];if(ok.indexOf(t)!==-1)document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Check Out — My Shelves</title>
+<link rel="icon" href="/favicon.ico" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Lora:ital,wght@0,400;0,600;1,400&display=swap"
+  rel="stylesheet"
+/>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="header-row">
+      <div class="header-title-block">
+        <p class="eyebrow">Est. Personal Collection</p>
+        <h1>🏛️ My Shelves</h1>
+      </div>
+      <div class="theme-picker" id="theme-picker">
+        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
+        <div class="theme-panel" id="theme-panel"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="page-nav">
+  <div class="page-nav-inner">
+    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
+    <a href="/libraries" class="page-nav-link" data-page="libraries">📚 Libraries</a>
+    <a href="/checkout" class="page-nav-link active" data-page="checkout">🔖 Check Out</a>
+  </div>
+</nav>
+
+<main>
+  <section class="panel">
+    <div class="library-select-row" id="library-select-row"></div>
+
+    <nav class="hub-tabs" id="checkout-hub-tabs">
+      <button class="hub-tab-btn active" data-subtab="checkout" id="checkout-tab-checkout" type="button">🔖 Check Out</button>
+      <button class="hub-tab-btn" data-subtab="stats" id="checkout-tab-stats" type="button">📊 Reading Stats</button>
+    </nav>
+
+    <!-- ================= CHECK OUT sub-tab ================= -->
+    <div class="hub-tab-panel active" id="checkout-panel-checkout" data-subtab="checkout">
+      <h2><span class="card-label">Circulation</span>Check out</h2>
+      <p class="hint">Lending a book to someone? Check it out here to keep track of who has it.</p>
+
+      <div class="scan-row">
+        <input
+          id="hardware-input"
+          type="text"
+          inputmode="numeric"
+          placeholder="Click here, then scan with a USB/Bluetooth scanner (or type an ISBN and press Enter)"
+          autocomplete="off"
+        />
+        <button id="camera-toggle" class="primary" type="button">📷 Scan with camera</button>
+      </div>
+      <p class="hint">
+        Scanning looks the book up in the library selected above and opens it — since the library's already
+        chosen, there's no mix-up between libraries.
+      </p>
+
+      <div id="camera-wrap">
+        <div id="reader"></div>
+        <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
+      </div>
+
+      <div id="checkout-status"></div>
+
+      <h3 class="subsection">Checked out</h3>
+      <div id="checked-out-list" class="checkout-list"></div>
+
+      <h3 class="subsection">Available to check out</h3>
+      <input id="checkout-search" type="search" placeholder="Search your library…" class="checkout-search" />
+      <div id="available-list" class="checkout-list"></div>
+    </div>
+
+    <!-- ================= READING STATS sub-tab (borrower stats) ================= -->
+    <div class="hub-tab-panel" id="checkout-panel-stats" data-subtab="stats">
+      <h2><span class="card-label">Analytics</span>Reading stats</h2>
+
+      <div class="stats-daterange">
+        <label>From <input type="date" id="checkout-stats-from" /></label>
+        <label>To <input type="date" id="checkout-stats-to" /></label>
+        <button id="checkout-stats-clear-range" class="ghost-btn" type="button">Clear range</button>
+        <span class="stats-range-hint">Applies to every chart below (ratings are all-time).</span>
+      </div>
+
+      <div class="stats-kpi-row" id="checkout-stats-kpi-row"></div>
+      <div class="empty" id="checkout-stats-empty" style="display:none;">
+        No checkouts logged in this range yet. Check a book out below to start building stats.
+      </div>
+
+      <div id="checkout-stats-charts">
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <h3>Top borrowers</h3>
+            <div class="chart-canvas-wrap tall"><canvas id="chart-top-borrowers"></canvas></div>
+            <p class="chart-note" id="note-top-borrowers"></p>
+          </div>
+          <div class="chart-card">
+            <h3>Most-borrowed books</h3>
+            <div class="chart-canvas-wrap tall"><canvas id="chart-most-borrowed"></canvas></div>
+            <p class="chart-note" id="note-most-borrowed"></p>
+          </div>
+        </div>
+
+        <div class="chart-grid-2">
+          <div class="chart-card">
+            <h3>Borrower ratings <span class="chart-subtitle">(all-time)</span></h3>
+            <div class="stat-tile-inline" id="checkout-avg-rating-tile"></div>
+            <div class="chart-canvas-wrap small"><canvas id="chart-borrower-ratings"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h3>Checkouts per month</h3>
+            <div class="chart-canvas-wrap"><canvas id="chart-checkouts-months"></canvas></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">Catalogued with care 🕮</footer>
+</main>
+
+<div id="book-modal" class="modal-overlay">
+  <div class="modal">
+    <button class="modal-close" id="modal-close" type="button" title="Close">✕</button>
+
+    <div class="modal-header">
+      <div class="modal-cover-wrap">
+        <div class="modal-cover" id="modal-cover"></div>
+        <button class="modal-cover-edit-btn" id="modal-cover-edit-btn" type="button" title="Change cover">✎</button>
+      </div>
+      <div class="modal-header-info">
+        <h3 id="modal-title"></h3>
+        <p id="modal-authors" class="modal-authors"></p>
+      </div>
+    </div>
+
+    <div class="cover-edit-panel" id="modal-cover-edit-panel">
+      <div class="cover-edit-row">
+        <input type="text" id="modal-cover-url-input" placeholder="Paste an image URL…" autocomplete="off" />
+        <label class="cover-upload-btn">
+          📁 Upload
+          <input type="file" id="modal-cover-upload-input" accept="image/*" hidden />
+        </label>
+      </div>
+      <div class="cover-edit-preview-row" id="modal-cover-preview-row" style="display:none;">
+        <div class="cover-edit-preview" id="modal-cover-preview"></div>
+        <span class="cover-edit-preview-label">New image ready to save</span>
+      </div>
+      <div class="cover-edit-actions">
+        <button id="modal-cover-save" class="primary" type="button">Save cover</button>
+        <button id="modal-cover-remove" class="ghost-btn" type="button">Remove cover</button>
+        <button id="modal-cover-cancel" class="ghost-btn" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <div class="modal-tabs" id="modal-tabs">
+      <button class="modal-tab-btn" data-modal-tab="reading" type="button">📖 Reading</button>
+      <button class="modal-tab-btn active" data-modal-tab="details" type="button">🏷️ Details</button>
+      <button class="modal-tab-btn" data-modal-tab="notes" type="button">📝 Notes</button>
+      <button class="modal-tab-btn" data-modal-tab="borrowing" type="button">🔖 Borrowing</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="modal-tab-panel" data-modal-panel="reading">
+        <div class="modal-section">
+          <div class="modal-section-label">Reading status</div>
+          <div class="status-toggle" id="modal-status-toggle">
+            <button data-status="unread" type="button">📕 Unread</button>
+            <button data-status="reading" type="button">📖 Reading</button>
+            <button data-status="read" type="button">✓ Read</button>
+          </div>
+          <p class="reading-meta" id="modal-reading-meta"></p>
+          <div class="reading-date-edit" id="modal-reading-date-edit" style="display:none;">
+            <label>Started <input type="date" id="modal-started-input" /></label>
+            <button id="modal-started-save" type="button">Save</button>
+          </div>
+          <div class="reading-history" id="modal-reading-history"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Rating</div>
+          <div class="star-rating" id="modal-rating"></div>
+        </div>
+      </div>
+
+      <div class="modal-tab-panel active" data-modal-panel="details">
+        <div class="modal-section">
+          <div class="modal-section-label">Genre</div>
+          <div class="genre-edit-row">
+            <input id="modal-genre-input" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
+            <datalist id="genre-suggestions"></datalist>
+            <select id="modal-fiction-type">
+              <option value="Unknown">Fiction or nonfiction?</option>
+              <option value="Fiction">Fiction</option>
+              <option value="Nonfiction">Nonfiction</option>
+            </select>
+            <button id="modal-genre-save" type="button">Save</button>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Tags</div>
+          <div id="modal-tags" class="chip-list"></div>
+          <form id="modal-tag-form" class="inline-add-form">
+            <input id="modal-tag-input" placeholder="Add a tag…" autocomplete="off" list="tag-suggestions" />
+            <datalist id="tag-suggestions"></datalist>
+            <button type="submit">Add</button>
+          </form>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Bookshelves</div>
+          <div id="modal-shelves" class="checkbox-list"></div>
+        </div>
+      </div>
+
+      <div class="modal-tab-panel" data-modal-panel="notes">
+        <div class="modal-section">
+          <div class="modal-section-label">Notes</div>
+          <textarea id="modal-notes" class="notes-textarea" rows="6" placeholder="Your thoughts, quotes, anything worth remembering…"></textarea>
+          <button id="modal-notes-save" class="save-notes-btn" type="button">Save notes</button>
+        </div>
+      </div>
+
+      <div class="modal-tab-panel" data-modal-panel="borrowing">
+        <div class="modal-section">
+          <div id="modal-borrow-history" class="borrow-history"></div>
+        </div>
+      </div>
+
+      <div id="modal-status" class="modal-status"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor-html5-qrcode.min.js"></script>
+<script src="/common.js"></script>
+<script src="/vendor-chart.min.js"></script>
+<script src="/book-ui.js"></script>
+<script src="/checkout.js"></script>
+</body>
+</html>

@@ -1,0 +1,793 @@
+// library.js — a single library's hub page (/library/:slug): four flat
+// tabs — All Books, Bookshelves, Add a Book, Reading Stats — all scoped to
+// whichever library is in the URL path (or "all" for the cross-library
+// aggregate view, which hides Bookshelves + Add a Book since both need one
+// concrete library). Depends on common.js + Chart.js (vendored) + book-ui.js
+// (+ vendored html5-qrcode for the Add a Book camera scan).
+
+const CURRENT_LIBRARY = decodeURIComponent(location.pathname.split('/')[2] || 'personal');
+
+function LIBRARY_LABEL(lib) {
+  if (lib === 'all') return 'All libraries';
+  const found = librariesCache.find((l) => l.slug === lib);
+  return found ? found.name : lib;
+}
+function LIBRARY_ICON(lib) {
+  if (lib === 'all') return '📚';
+  const found = librariesCache.find((l) => l.slug === lib);
+  return found ? found.icon : '📚';
+}
+
+function applyLibraryChrome() {
+  const isAll = CURRENT_LIBRARY === 'all';
+  document.getElementById('lib-eyebrow').textContent = isAll ? 'Catalog' : LIBRARY_ICON(CURRENT_LIBRARY) + ' Catalog';
+  document.getElementById('lib-title').textContent = isAll ? 'All your books' : `Your ${LIBRARY_LABEL(CURRENT_LIBRARY).toLowerCase()} library`;
+  document.title = `${LIBRARY_LABEL(CURRENT_LIBRARY)} — My Shelves`;
+
+  // Bookshelves and Add a Book both need exactly one concrete library, so
+  // they only make sense once a specific library (not "All") is picked.
+  document.querySelector('.hub-tab-btn[data-tab="shelves"]').style.display = isAll ? 'none' : '';
+  document.querySelector('.hub-tab-btn[data-tab="add"]').style.display = isAll ? 'none' : '';
+  document.getElementById('add-shelf-btn').style.display = isAll ? 'none' : '';
+  if (isAll && currentTab() === 'shelves') history.replaceState(null, '', '#books');
+  if (isAll && currentTab() === 'add') history.replaceState(null, '', '#books');
+}
+
+// ============================================================
+// Flat tab bar: All Books / Bookshelves / Add a Book / Reading Stats
+// ============================================================
+const tabsNav = document.getElementById('lib-tabs');
+const tabButtons = document.querySelectorAll('.hub-tab-btn[data-tab]');
+const tabPanels = document.querySelectorAll('.hub-tab-panel[data-tab]');
+let statsInitialized = false;
+let addScannerInitialized = false;
+
+function currentTab() {
+  const h = (location.hash || '').slice(1);
+  return ['books', 'shelves', 'add', 'stats'].includes(h) ? h : 'books';
+}
+
+async function activateTab(name) {
+  if (CURRENT_LIBRARY === 'all' && (name === 'shelves' || name === 'add')) name = 'books';
+
+  tabButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === name));
+  tabPanels.forEach((panel) => panel.classList.toggle('active', panel.dataset.tab === name));
+
+  if (name === 'shelves') await renderShelvesOverview();
+  if (name === 'add' && !addScannerInitialized) {
+    addScannerInitialized = true;
+    initAddTab();
+  }
+  if (name === 'stats' && !statsInitialized) {
+    statsInitialized = true;
+    loadStats();
+    loadWrappedYears();
+  }
+}
+
+tabsNav.addEventListener('click', (e) => {
+  const btn = e.target.closest('.hub-tab-btn');
+  if (!btn || btn.style.display === 'none') return;
+  if (location.hash.slice(1) !== btn.dataset.tab) history.replaceState(null, '', `#${btn.dataset.tab}`);
+  activateTab(btn.dataset.tab);
+});
+
+window.addEventListener('hashchange', () => activateTab(currentTab()));
+
+// ============================================================
+// ALL BOOKS tab
+// ============================================================
+const searchEl = document.getElementById('search');
+const countEl = document.getElementById('count');
+const gridEl = document.getElementById('grid');
+const statusFilterEl = document.getElementById('status-filter');
+const tagFilterEl = document.getElementById('tag-filter');
+const genreFilterEl = document.getElementById('genre-filter');
+
+const shelfBarEl = document.getElementById('shelf-bar');
+const addShelfBtn = document.getElementById('add-shelf-btn');
+const addShelfBtn2 = document.getElementById('add-shelf-btn-2');
+const newShelfForm = document.getElementById('new-shelf-form');
+const newShelfNameInput = document.getElementById('new-shelf-name');
+
+const shelvesOverviewEl = document.getElementById('shelves-overview');
+
+let libraryBooksCache = [];
+let shelfRowBooksById = {};
+let libraryFilters = { status: '', shelfId: null, tag: '', genre: '' };
+
+const bookModal = initBookModal({
+  library: () => CURRENT_LIBRARY,
+  onChange: async () => {
+    await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+    if (currentTab() === 'shelves') await renderShelvesOverview();
+  },
+});
+
+function bookById(id) {
+  return libraryBooksCache.find((b) => String(b.id) === String(id)) || shelfRowBooksById[id];
+}
+
+async function loadBooks(query = '') {
+  const url = buildBooksUrl('/api/books', {
+    q: query,
+    status: libraryFilters.status,
+    shelfId: libraryFilters.shelfId,
+    tag: libraryFilters.tag,
+    genre: libraryFilters.genre,
+    library: CURRENT_LIBRARY,
+  });
+  const res = await fetch(url);
+  const books = await res.json();
+  libraryBooksCache = books;
+
+  countEl.textContent = `${books.length} book${books.length === 1 ? '' : 's'}`;
+  gridEl.innerHTML = books.length
+    ? books.map(bookCard).join('')
+    : `<div class="empty">No books match these filters yet.</div>`;
+}
+
+gridEl.addEventListener('click', async (e) => {
+  const removeBtn = e.target.closest('.remove');
+  if (removeBtn) {
+    await fetch(`/api/books/${removeBtn.dataset.id}`, { method: 'DELETE' });
+    await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+    return;
+  }
+
+  const card = e.target.closest('.card');
+  if (card) {
+    const book = bookById(card.dataset.id);
+    if (book) bookModal.open(book);
+  }
+});
+
+let searchDebounce;
+searchEl.addEventListener('input', () => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => loadBooks(searchEl.value), 250);
+});
+
+statusFilterEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.seg-btn');
+  if (!btn) return;
+  libraryFilters.status = btn.dataset.status;
+  statusFilterEl.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+  loadBooks(searchEl.value);
+});
+
+tagFilterEl.addEventListener('change', () => {
+  libraryFilters.tag = tagFilterEl.value;
+  loadBooks(searchEl.value);
+});
+
+genreFilterEl.addEventListener('change', () => {
+  libraryFilters.genre = genreFilterEl.value;
+  loadBooks(searchEl.value);
+});
+
+// ---------- Shelf bar (All Books tab) ----------
+function shelfDotColor(index) {
+  const n = (index % 6) + 1;
+  return `var(--spine-${n})`;
+}
+
+async function renderShelfBar() {
+  if (CURRENT_LIBRARY === 'all') {
+    shelfBarEl.innerHTML = '';
+    return;
+  }
+  await fetchShelves(CURRENT_LIBRARY);
+  const allActive = !libraryFilters.shelfId;
+
+  const allChip = `
+    <button class="shelf-chip${allActive ? ' active' : ''}" data-shelf="" type="button">
+      <span class="shelf-chip-icon">📚</span>
+      <span class="shelf-chip-name">All Books</span>
+    </button>
+  `;
+  const chips = shelvesCache
+    .map((shelf, i) => {
+      const active = libraryFilters.shelfId === shelf.id;
+      return `
+        <button class="shelf-chip${active ? ' active' : ''}" data-shelf="${shelf.id}" type="button">
+          <span class="shelf-chip-dot" style="background:${shelfDotColor(i)}"></span>
+          <span class="shelf-chip-name">${escapeHtml(shelf.name)}</span>
+          <span class="shelf-chip-count">${shelf.book_count}</span>
+          <span class="shelf-chip-delete" data-delete-shelf="${shelf.id}" title="Delete shelf">✕</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  shelfBarEl.innerHTML = allChip + chips;
+}
+
+shelfBarEl.addEventListener('click', async (e) => {
+  const deleteBtn = e.target.closest('.shelf-chip-delete');
+  if (deleteBtn) {
+    e.stopPropagation();
+    const shelfId = Number(deleteBtn.dataset.deleteShelf);
+    await fetch(`/api/shelves/${shelfId}`, { method: 'DELETE' });
+    if (libraryFilters.shelfId === shelfId) libraryFilters.shelfId = null;
+    await Promise.all([renderShelfBar(), loadBooks(searchEl.value)]);
+    return;
+  }
+
+  const chip = e.target.closest('.shelf-chip');
+  if (!chip) return;
+  libraryFilters.shelfId = chip.dataset.shelf ? Number(chip.dataset.shelf) : null;
+  await renderShelfBar();
+  loadBooks(searchEl.value);
+});
+
+// ---------- New shelf popover (shared by both tabs' "+" buttons) ----------
+function openNewShelfPopover() {
+  newShelfForm.classList.add('active');
+  newShelfNameInput.value = '';
+  newShelfNameInput.focus();
+}
+function closeNewShelfPopover() {
+  newShelfForm.classList.remove('active');
+}
+addShelfBtn.addEventListener('click', () => {
+  newShelfForm.classList.contains('active') ? closeNewShelfPopover() : openNewShelfPopover();
+});
+addShelfBtn2 && addShelfBtn2.addEventListener('click', () => {
+  history.replaceState(null, '', '#books');
+  activateTab('books');
+  openNewShelfPopover();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeNewShelfPopover();
+});
+
+newShelfForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = newShelfNameInput.value.trim();
+  if (!name || CURRENT_LIBRARY === 'all') return;
+  await createShelf(name, CURRENT_LIBRARY);
+  closeNewShelfPopover();
+  await renderShelfBar();
+  if (currentTab() === 'shelves') await renderShelvesOverview();
+});
+
+// ---------- Bookshelves tab ----------
+const SHELF_ROW_LIMIT = 10;
+
+async function renderShelvesOverview() {
+  if (CURRENT_LIBRARY === 'all') {
+    shelvesOverviewEl.innerHTML = `<div class="empty">Pick a specific library above to see its bookshelves.</div>`;
+    return;
+  }
+  await fetchShelves(CURRENT_LIBRARY);
+
+  if (!shelvesCache.length) {
+    shelvesOverviewEl.innerHTML = `<div class="empty">No bookshelves yet — create one below to start organizing your library.</div>`;
+    return;
+  }
+
+  const rowsHtml = await Promise.all(
+    shelvesCache.map(async (shelf, i) => {
+      const res = await fetch(buildBooksUrl('/api/books', { shelfId: shelf.id, library: CURRENT_LIBRARY }));
+      const books = await res.json();
+      books.forEach((b) => (shelfRowBooksById[b.id] = b));
+
+      const shown = books.slice(0, SHELF_ROW_LIMIT);
+      const booksHtml = shown.length
+        ? shown.map(shelfRowBookCard).join('')
+        : `<div class="shelf-row-empty">No books on this shelf yet.</div>`;
+
+      return `
+        <div class="shelf-row">
+          <div class="shelf-row-header">
+            <span class="shelf-row-dot" style="background:${shelfDotColor(i)}"></span>
+            <h3>${escapeHtml(shelf.name)}</h3>
+            <span class="shelf-row-count">${shelf.book_count} book${shelf.book_count === 1 ? '' : 's'}</span>
+            <a class="shelf-row-view-all" href="/shelf/${shelf.id}?lib=${encodeURIComponent(CURRENT_LIBRARY)}">View all →</a>
+            <button class="shelf-row-delete" data-delete-shelf="${shelf.id}" type="button" title="Delete shelf">Delete</button>
+          </div>
+          <div class="shelf-row-books">${booksHtml}</div>
+        </div>
+      `;
+    })
+  );
+
+  shelvesOverviewEl.innerHTML = rowsHtml.join('');
+}
+
+shelvesOverviewEl.addEventListener('click', async (e) => {
+  const deleteBtn = e.target.closest('.shelf-row-delete');
+  if (deleteBtn) {
+    const shelfId = Number(deleteBtn.dataset.deleteShelf);
+    await fetch(`/api/shelves/${shelfId}`, { method: 'DELETE' });
+    await Promise.all([renderShelvesOverview(), renderShelfBar()]);
+    return;
+  }
+
+  const bookEl = e.target.closest('.shelf-row-book');
+  if (bookEl) {
+    const book = shelfRowBooksById[bookEl.dataset.id];
+    if (book) bookModal.open(book);
+  }
+});
+
+// ============================================================
+// ADD A BOOK tab — same scan/manual-add flow as the old standalone Add a
+// Book page, minus the library picker: the library is already fixed by
+// which hub page you're on, so scanning here just adds straight to it.
+// ============================================================
+function initAddTab() {
+  const hardwareInput = document.getElementById('hardware-input');
+  const addStatusEl = document.getElementById('add-status');
+  const cameraToggle = document.getElementById('camera-toggle');
+  const cameraWrap = document.getElementById('camera-wrap');
+  const manualForm = document.getElementById('manual-form');
+
+  document.getElementById('add-context-hint').textContent =
+    `Adding to your ${LIBRARY_LABEL(CURRENT_LIBRARY).toLowerCase()} library — scan a barcode or add one by hand below.`;
+
+  function showAddStatus(message, type = 'pending') {
+    addStatusEl.textContent = message;
+    addStatusEl.className = type;
+  }
+
+  async function submitIsbn(rawIsbn) {
+    const isbn = rawIsbn.trim();
+    if (!isbn) return;
+
+    showAddStatus(`Looking up ${isbn}…`, 'pending');
+    try {
+      const res = await fetch('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isbn, library: CURRENT_LIBRARY }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showAddStatus(data.error || 'Something went wrong.', 'err');
+        return;
+      }
+
+      if (data.duplicate) {
+        showAddStatus(`Already in this library: "${data.book.title}"`, 'pending');
+      } else {
+        showAddStatus(`Added "${data.book.title}" ✓`, 'ok');
+        await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+      }
+    } catch (err) {
+      showAddStatus('Network error — is the server running?', 'err');
+      console.error(err);
+    }
+  }
+
+  initBarcodeScanner({
+    hardwareInput,
+    cameraToggle,
+    cameraWrap,
+    readerId: 'reader',
+    onDecode: submitIsbn,
+    onStatus: showAddStatus,
+    focusOnLoad: false,
+  });
+
+  manualForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(manualForm);
+    const payload = Object.fromEntries(fd.entries());
+    payload.library = CURRENT_LIBRARY;
+
+    showAddStatus('Adding book…', 'pending');
+    try {
+      const res = await fetch('/api/books', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAddStatus(data.error || 'Could not add book.', 'err');
+        return;
+      }
+      showAddStatus(data.duplicate ? 'Already in this library.' : `Added "${data.book.title}" ✓`, 'ok');
+      manualForm.reset();
+      await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+    } catch (err) {
+      showAddStatus('Network error — is the server running?', 'err');
+      console.error(err);
+    }
+  });
+}
+
+// ============================================================
+// READING STATS tab
+// ============================================================
+
+// ---------- Theme-aware chart colors — re-read from CSS variables on every
+// (re)draw so switching themes repaints charts without extra plumbing. ----------
+function chartColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => {
+    const val = cs.getPropertyValue(name);
+    return val && val.trim() ? val.trim() : fallback;
+  };
+  return {
+    green: v('--chart-green', '#1f7d4f'),
+    gold: v('--chart-gold', '#a8720a'),
+    blue: v('--chart-blue', '#2f6fb8'),
+    maroon: v('--chart-maroon', '#a8394a'),
+    paceRamp: [v('--chart-pace-1', '#88add6'), v('--chart-pace-2', '#4d7cb3'), v('--chart-pace-3', '#1a4066')],
+    pageRamp: [v('--chart-page-1', '#cba669'), v('--chart-page-2', '#a87c2e'), v('--chart-page-3', '#704a08')],
+    ink: v('--chart-ink', '#2c2114'),
+    muted: v('--chart-muted', '#6f6047'),
+    grid: v('--chart-grid', '#e3d6b4'),
+    axis: v('--chart-axis', '#c3ac7c'),
+    tooltipBg: v('--chart-tooltip-bg', '#fffdf7'),
+    emphasis: v('--chart-emphasis', 'rgba(111, 96, 71, 0.28)'),
+  };
+}
+
+let C = chartColors();
+
+function refreshChartTheme() {
+  C = chartColors();
+  Chart.defaults.font.family = '"Lora", Georgia, serif';
+  Chart.defaults.color = C.muted;
+  Chart.defaults.borderColor = C.grid;
+}
+refreshChartTheme();
+
+function baseScales(extra = {}) {
+  return {
+    x: {
+      grid: { display: false },
+      border: { color: C.axis },
+      ticks: { color: C.muted, font: { size: 11 } },
+    },
+    y: {
+      beginAtZero: true,
+      grid: { color: C.grid },
+      border: { display: false },
+      ticks: { color: C.muted, font: { size: 11 }, precision: 0 },
+    },
+    ...extra,
+  };
+}
+
+function tooltipTheme() {
+  return {
+    backgroundColor: C.tooltipBg,
+    titleColor: C.ink,
+    bodyColor: C.ink,
+    borderColor: C.axis,
+    borderWidth: 1,
+    titleFont: { family: '"Playfair Display", Georgia, serif', weight: '700' },
+    bodyFont: { family: '"Lora", Georgia, serif' },
+    padding: 10,
+    cornerRadius: 6,
+    displayColors: false,
+  };
+}
+
+function legendTheme(extra = {}) {
+  return {
+    display: true,
+    position: 'bottom',
+    labels: { color: C.muted, font: { family: '"Lora", Georgia, serif', size: 11 }, boxWidth: 13, boxHeight: 13, padding: 12, ...extra },
+  };
+}
+
+function drawBarChart(canvasId, labels, data, color, { horizontal = false, note = null } = {}) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  el._chart = new Chart(el, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          data,
+          backgroundColor: color,
+          borderRadius: 4,
+          maxBarThickness: 46,
+        },
+      ],
+    },
+    options: {
+      indexAxis: horizontal ? 'y' : 'x',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: tooltipTheme() },
+      scales: horizontal
+        ? baseScales({
+            x: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { color: C.muted, precision: 0 } },
+            y: { grid: { display: false }, border: { color: C.axis }, ticks: { color: C.muted } },
+          })
+        : baseScales(),
+    },
+  });
+  return el._chart;
+}
+
+function drawPieChart(canvasId, labels, data, colors) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  el._chart = new Chart(el, {
+    type: 'pie',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: C.tooltipBg, borderWidth: 2 }] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: legendTheme(), tooltip: tooltipTheme() },
+    },
+  });
+  return el._chart;
+}
+
+function drawEmphasisChart(canvasId, labels, data, highlightIndex, color) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  const colors = labels.map((_, i) => (i === highlightIndex ? color : C.emphasis));
+  el._chart = new Chart(el, {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4, maxBarThickness: 46 }] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: tooltipTheme() },
+      scales: baseScales(),
+    },
+  });
+  return el._chart;
+}
+
+function linearTrend(values) {
+  const n = values.length;
+  if (n < 2) return values.slice();
+  const xMean = (n - 1) / 2;
+  const yMean = values.reduce((a, b) => a + b, 0) / n;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < n; i++) {
+    num += (i - xMean) * (values[i] - yMean);
+    den += (i - xMean) * (i - xMean);
+  }
+  const slope = den === 0 ? 0 : num / den;
+  const intercept = yMean - slope * xMean;
+  return values.map((_, i) => Math.max(0, slope * i + intercept));
+}
+
+function monthLabel(ym) {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(y, (m || 1) - 1, 1));
+  return d.toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function drawLineTrendChart(canvasId, monthKeys, data, color) {
+  const el = document.getElementById(canvasId);
+  if (!el) return null;
+  if (el._chart) el._chart.destroy();
+  const trend = linearTrend(data);
+  el._chart = new Chart(el, {
+    type: 'line',
+    data: {
+      labels: monthKeys.map(monthLabel),
+      datasets: [
+        {
+          label: 'Actual',
+          data,
+          borderColor: color,
+          backgroundColor: color,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          borderWidth: 2,
+          tension: 0.25,
+          fill: false,
+        },
+        {
+          label: 'Trend',
+          data: trend,
+          borderColor: C.muted,
+          borderWidth: 2,
+          borderDash: [6, 4],
+          pointRadius: 0,
+          tension: 0,
+          fill: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: legendTheme({ boxWidth: 18, boxHeight: 2 }), tooltip: tooltipTheme() },
+      scales: baseScales(),
+    },
+  });
+  return el._chart;
+}
+
+function statTile(value, label) {
+  return `<div class="stat-tile"><div class="stat-tile-value">${value}</div><div class="stat-tile-label">${label}</div></div>`;
+}
+
+const fromEl = document.getElementById('stats-from');
+const toEl = document.getElementById('stats-to');
+const clearRangeBtn = document.getElementById('stats-clear-range');
+const kpiRowEl = document.getElementById('stats-kpi-row');
+const emptyEl = document.getElementById('stats-empty');
+const chartsEl = document.getElementById('stats-charts');
+
+let lastStatsData = null;
+
+async function loadStats() {
+  const params = new URLSearchParams();
+  if (fromEl.value) params.set('from', fromEl.value);
+  if (toEl.value) params.set('to', toEl.value);
+  params.set('library', CURRENT_LIBRARY);
+  const res = await fetch(`/api/stats?${params.toString()}`);
+  const data = await res.json();
+  lastStatsData = data;
+  renderStats(data);
+}
+
+function renderStats(data) {
+  refreshChartTheme();
+
+  const hasData = data.totals.booksRead > 0;
+  emptyEl.style.display = hasData ? 'none' : '';
+  chartsEl.style.display = hasData || data.totals.ratedCount > 0 ? '' : 'none';
+
+  const avgPace = (() => {
+    const p = data.pace;
+    const total = p.slow + p.moderate + p.fast;
+    if (!total) return '—';
+    if (p.fast >= p.moderate && p.fast >= p.slow) return 'Fast';
+    if (p.moderate >= p.slow) return 'Moderate';
+    return 'Slow';
+  })();
+
+  kpiRowEl.innerHTML = [
+    statTile(data.totals.booksRead, 'Books read'),
+    statTile(data.totals.pagesRead.toLocaleString(), 'Pages read'),
+    statTile(avgPace, 'Typical pace'),
+    statTile(data.totals.avgRating ? data.totals.avgRating.toFixed(1) + ' ★' : '—', `Avg rating (${data.totals.ratedCount} rated)`),
+  ].join('');
+
+  if (!hasData && data.totals.ratedCount === 0) return;
+
+  drawBarChart('chart-books-by-tag', data.byTag.map((t) => t.tag), data.byTag.map((t) => t.books), C.green);
+  drawBarChart('chart-pages-by-tag', data.byTag.map((t) => t.tag), data.byTag.map((t) => t.pages), C.gold);
+  document.getElementById('note-by-tag').textContent = data.byTagDropped
+    ? `+${data.byTagDropped} more tag${data.byTagDropped === 1 ? '' : 's'} not shown (top 12 by book count).`
+    : '';
+
+  drawPieChart('chart-pace', ['Slow', 'Moderate', 'Fast'], [data.pace.slow, data.pace.moderate, data.pace.fast], C.paceRamp);
+  drawPieChart(
+    'chart-page-length',
+    ['Under 300', '300–499', '500+'],
+    [data.pageLength.under300, data.pageLength['300to499'], data.pageLength['500plus']],
+    C.pageRamp
+  );
+
+  drawPieChart('chart-fiction', ['Fiction', 'Nonfiction'], [data.fictionType.Fiction, data.fictionType.Nonfiction], [C.maroon, C.blue]);
+
+  const avgRatingTile = document.getElementById('avg-rating-tile');
+  avgRatingTile.innerHTML = data.totals.avgRating
+    ? `<span class="avg-rating-value">${data.totals.avgRating.toFixed(1)} ★</span><span class="avg-rating-caption">average across ${data.totals.ratedCount} rated book${data.totals.ratedCount === 1 ? '' : 's'}</span>`
+    : `<span class="avg-rating-caption">No ratings yet — rate a book from its detail card.</span>`;
+  drawBarChart('chart-ratings', ['1★', '2★', '3★', '4★', '5★'], data.ratingDistribution.map((r) => r.count), C.gold);
+
+  drawBarChart('chart-genre', data.byGenre.map((g) => g.genre), data.byGenre.map((g) => g.count), C.green);
+  document.getElementById('note-genre').textContent = data.byGenre.length
+    ? ''
+    : 'No genres classified yet — genres auto-fill when you scan a book, or you can set one from its detail card.';
+
+  drawBarChart('chart-tags-read', data.byTag.map((t) => t.tag), data.byTag.map((t) => t.books), C.green);
+
+  drawBarChart('chart-authors', data.topAuthors.map((a) => a.author), data.topAuthors.map((a) => a.count), C.green, { horizontal: true });
+  document.getElementById('note-authors').textContent = data.topAuthorsDropped
+    ? `+${data.topAuthorsDropped} more author${data.topAuthorsDropped === 1 ? '' : 's'} not shown (top 10).`
+    : '';
+
+  drawLineTrendChart('chart-months-books', data.overTime.map((m) => m.month), data.overTime.map((m) => m.books), C.green);
+  drawLineTrendChart('chart-months-pages', data.overTime.map((m) => m.month), data.overTime.map((m) => m.pages), C.gold);
+}
+
+fromEl.addEventListener('change', loadStats);
+toEl.addEventListener('change', loadStats);
+clearRangeBtn.addEventListener('click', () => {
+  fromEl.value = '';
+  toEl.value = '';
+  loadStats();
+});
+
+// ---------- Wrapped ----------
+const yearPickerEl = document.getElementById('wrapped-year-picker');
+const wrappedEmptyEl = document.getElementById('wrapped-empty');
+const wrappedContentEl = document.getElementById('wrapped-content');
+const wrappedStatsGridEl = document.getElementById('wrapped-stats-grid');
+
+let wrappedYears = [];
+let selectedYear = null;
+let lastWrappedData = null;
+
+async function loadWrappedYears() {
+  const res = await fetch(`/api/stats/years?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+  wrappedYears = await res.json();
+
+  if (!wrappedYears.length) {
+    wrappedEmptyEl.style.display = '';
+    wrappedContentEl.style.display = 'none';
+    yearPickerEl.innerHTML = '';
+    return;
+  }
+  wrappedEmptyEl.style.display = 'none';
+  wrappedContentEl.style.display = '';
+  selectedYear = wrappedYears[0];
+  renderYearPicker();
+  await loadWrapped(selectedYear);
+}
+
+function renderYearPicker() {
+  yearPickerEl.innerHTML = wrappedYears
+    .map((y) => `<button class="wrapped-year-btn${y === selectedYear ? ' active' : ''}" data-year="${y}" type="button">${y}</button>`)
+    .join('');
+}
+
+yearPickerEl.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.wrapped-year-btn');
+  if (!btn) return;
+  selectedYear = Number(btn.dataset.year);
+  renderYearPicker();
+  await loadWrapped(selectedYear);
+});
+
+async function loadWrapped(year) {
+  const res = await fetch(`/api/stats/wrapped?year=${year}&library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+  const data = await res.json();
+  lastWrappedData = data;
+  renderWrapped(data);
+}
+
+function wrappedStat(value, label) {
+  return `<div class="wrapped-stat"><div class="wrapped-stat-value">${value}</div><div class="wrapped-stat-label">${label}</div></div>`;
+}
+
+function renderWrapped(data) {
+  refreshChartTheme();
+
+  wrappedStatsGridEl.innerHTML = [
+    wrappedStat(data.totals.booksRead, 'Books finished'),
+    wrappedStat(data.totals.pagesRead.toLocaleString(), 'Pages turned'),
+    wrappedStat(data.topGenre ? escapeHtml(data.topGenre.genre) : '—', 'Top genre'),
+    wrappedStat(data.topAuthor ? escapeHtml(data.topAuthor.author) : '—', 'Most-read author'),
+    wrappedStat(data.fastestBook ? `${data.fastestBook.pace} pg/day` : '—', data.fastestBook ? `Fastest read: ${escapeHtml(data.fastestBook.title)}` : 'Fastest read'),
+    wrappedStat(data.longestBook ? `${data.longestBook.page_count} pages` : '—', data.longestBook ? `Longest book: ${escapeHtml(data.longestBook.title)}` : 'Longest book'),
+  ].join('');
+
+  const years = data.allYears.map((y) => y.year);
+  const idx = years.indexOf(data.year);
+  drawEmphasisChart('chart-wrapped-books', years, data.allYears.map((y) => y.books), idx, C.green);
+  drawEmphasisChart('chart-wrapped-pages', years, data.allYears.map((y) => y.pages), idx, C.gold);
+}
+
+// Re-theme already-drawn charts (without a network round-trip) when the
+// theme switcher changes themes.
+window.__onThemeChange = function () {
+  if (lastStatsData) renderStats(lastStatsData);
+  if (lastWrappedData) renderWrapped(lastWrappedData);
+};
+
+// ============================================================
+// Init
+// ============================================================
+(async function init() {
+  await fetchLibraries();
+  applyLibraryChrome();
+  await Promise.all([renderShelfBar(), fetchTags(CURRENT_LIBRARY), fetchGenres(CURRENT_LIBRARY), loadBooks()]);
+  await activateTab(currentTab());
+})();
