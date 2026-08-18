@@ -28,7 +28,10 @@
     {
       "binding": "DB",
       "database_name": "my-shelves-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+      "database_id": c571abc0-908d-4195-99c4-c998922c933e
     }
-  ]
+  ],
+    "observability": {
+    "enabled": true
+  }
 }
