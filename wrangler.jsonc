@@ -4,7 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-08-18",
   "compatibility_flags": ["nodejs_compat"],
-
+ 
   // Express unconditionally requires body-parser -> raw-body -> iconv-lite
   // at module load time, and iconv-lite's real implementation crashes under
   // the Workers Node compat runtime. We don't need real multi-charset
@@ -13,31 +13,32 @@
   "alias": {
     "iconv-lite": "./iconv-lite-stub.js"
   },
-
+ 
   // Static frontend (HTML/CSS/JS) — served directly by Cloudflare's assets
   // layer for literal file paths; anything else falls through to worker.js.
   "assets": {
     "directory": "./public/",
     "binding": "ASSETS"
   },
-
-  // D1 database binding. `database_id` is a placeholder — after running
-  // `wrangler d1 create my-shelves-db`, paste the real id it prints here
-  // (see DEPLOYMENT-D1.md).
+ 
+  // D1 database binding.
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "my-shelves-db",
+      "database_name": "shelves-db",
       "database_id": "c571abc0-908d-4195-99c4-c998922c933e"
     }
   ],
-
-    "observability": {
+ 
+  "observability": {
     "enabled": true
   },
-
+ 
   "workers_dev": false,
   "preview_urls": false,
+ 
+  // Declares the custom domain directly in config instead of (or in addition
+  // to) adding it via the dashboard's Settings -> Domains & Routes screen.
   "routes": [
     { "pattern": "my-shelves.com", "custom_domain": true }
   ]
