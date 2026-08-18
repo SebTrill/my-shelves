@@ -1,103 +1,31 @@
-// Personal Library Barcode Scanner — worker.js
-// Cloudflare Workers build of the app: same Express routes/behavior as
-// server.js, but backed by D1 (serverless SQLite) instead of a local
-// better-sqlite3 file, and serving the frontend via the Workers "assets"
-// binding instead of the filesystem. See wrangler.jsonc for the D1 + assets
-// bindings, and migrations/0001_init.sql for the schema (applied via
-// `wrangler d1 migrations apply`, not created at runtime like server.js did).
-//
-// server.js (the plain Node/Express version) is left untouched alongside
-// this file, in case you'd rather deploy that on a regular VPS instead.
-
-import { env } from 'cloudflare:workers';
-import { httpServerHandler } from 'cloudflare:node';
-import express from 'express';
-
+// Personal Library Barcode Scanner — server.js
+// Express + SQLite backend. Serves the frontend and exposes a small API
+// for scanning ISBN barcodes, looking up book metadata, and storing a
+// library collection. Libraries are dynamic (not just "personal"/"school")
+// — each has its own books, shelves, tags, and reading stats.
+ 
+const path = require('path');
+const express = require('express');
+const Database = require('better-sqlite3');
+ 
+const PORT = process.env.PORT || 3000;
+const DB_PATH = path.join(__dirname, 'library.db');
+ 
 const app = express();
-
-// Hand-rolled JSON body parser, in place of express.json(). express.json()
-// pulls in body-parser -> iconv-lite, and iconv-lite's charset-conversion
-// code path doesn't run under the Workers nodejs_compat runtime (it throws
-// "require_streams(...) is not a function" at cold start). We only ever
-// need to parse UTF-8 JSON bodies here, so this sidesteps that entirely.
-const MAX_BODY_BYTES = 8 * 1024 * 1024; // covers can be data: URLs
-app.use((req, res, next) => {
-  if (!['POST', 'PUT', 'PATCH'].includes(req.method)) {
-    req.body = {};
-    return next();
-  }
-  const chunks = [];
-  let size = 0;
-  let tooLarge = false;
-  req.on('data', (chunk) => {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) {
-      tooLarge = true;
-      return;
-    }
-    chunks.push(chunk);
-  });
-  req.on('end', () => {
-    if (tooLarge) {
-      res.status(413).json({ error: 'Request body is too large.' });
-      return;
-    }
-    const raw = Buffer.concat(chunks).toString('utf8');
-    if (!raw) {
-      req.body = {};
-      return next();
-    }
-    try {
-      req.body = JSON.parse(raw);
-    } catch (err) {
-      res.status(400).json({ error: 'Invalid JSON body.' });
-      return;
-    }
-    next();
-  });
-  req.on('error', (err) => next(err));
-});
-
-// ---------- Tiny D1 helpers ----------
-// D1's API is async, and only supports positional `?` placeholders (no
-// @name binding like better-sqlite3 supported) — these three helpers stand
-// in for better-sqlite3's .get()/.all()/.run(), same shape, just awaited.
-async function dbGet(sql, ...params) {
-  const row = await env.DB.prepare(sql).bind(...params).first();
-  return row || undefined;
-}
-async function dbAll(sql, ...params) {
-  const { results } = await env.DB.prepare(sql).bind(...params).all();
-  return results;
-}
-async function dbRun(sql, ...params) {
-  return env.DB.prepare(sql).bind(...params).run();
-}
-
+app.use(express.json({ limit: '8mb' })); // covers can be data: URLs
+ 
 // ---------- Pages (clean URLs for the multi-page site) ----------
-// The literal static files (style.css, common.js, the *.html files
-// themselves, images, etc.) are served automatically by the Workers assets
-// binding, without ever reaching this Worker. These routes exist only to map
-// a clean URL (no ".html") onto the right asset file.
-async function sendAsset(res, assetPath) {
-  const assetRes = await env.ASSETS.fetch(`https://assets.local/${assetPath}`);
-  res.status(assetRes.status);
-  assetRes.headers.forEach((value, key) => {
-    const k = key.toLowerCase();
-    if (k === 'content-encoding' || k === 'content-length') return; // let res.send recompute these
-    res.setHeader(key, value);
-  });
-  res.send(Buffer.from(await assetRes.arrayBuffer()));
-}
-
+const PUBLIC_DIR = path.join(__dirname, 'public');
 app.get('/', (req, res) => res.redirect('/home'));
-app.get('/home', (req, res) => sendAsset(res, 'home.html'));
-app.get('/libraries', (req, res) => sendAsset(res, 'libraries.html'));
-app.get('/library/:slug', (req, res) => sendAsset(res, 'library.html'));
-app.get('/shelf/:id', (req, res) => sendAsset(res, 'shelf.html'));
-app.get('/checkout', (req, res) => sendAsset(res, 'checkout.html'));
-// "Add a Book" is no longer a standalone top-level page — see server.js's
-// comment history for why. Old bookmarks land on the library gallery.
+app.get('/home', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'home.html')));
+app.get('/libraries', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'libraries.html')));
+app.get('/library/:slug', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'library.html')));
+app.get('/shelf/:id', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'shelf.html')));
+app.get('/checkout', (req, res) => res.sendFile(path.join(PUBLIC_DIR, 'checkout.html')));
+// "Add a Book" is no longer a standalone top-level page — it's a tab inside
+// a specific library's page now, since a library has to be picked first.
+// Anyone hitting the old bare /add link (a bookmark, etc.) lands on the
+// library gallery to pick where they're adding to.
 app.get('/add', (req, res) => res.redirect('/libraries'));
 // Legacy routes from before "Libraries" was a single page with a library
 // picker, kept as friendly redirects so old bookmarks/links still work.
@@ -107,13 +35,181 @@ app.get('/personal/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.i
 app.get('/school/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.id}?lib=school`));
 app.get('/library', (req, res) => res.redirect('/libraries'));
 app.get('/stats', (req, res) => res.redirect('/libraries'));
-
+ 
+app.use(express.static(PUBLIC_DIR));
+ 
+// ---------- Database setup ----------
+const db = new Database(DB_PATH);
+db.pragma('journal_mode = WAL');
+ 
+db.exec(`
+  CREATE TABLE IF NOT EXISTS libraries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL DEFAULT '📚',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+  );
+ 
+  CREATE TABLE IF NOT EXISTS books (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    isbn TEXT UNIQUE NOT NULL,
+    title TEXT,
+    authors TEXT,
+    publisher TEXT,
+    published_date TEXT,
+    page_count INTEGER,
+    description TEXT,
+    cover_url TEXT,
+    source TEXT,
+    added_at TEXT DEFAULT (datetime('now')),
+    status TEXT NOT NULL DEFAULT 'available',
+    borrower TEXT,
+    checked_out_at TEXT,
+    due_at TEXT,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    library TEXT NOT NULL DEFAULT 'personal'
+  );
+ 
+  CREATE TABLE IF NOT EXISTS shelves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE,
+    library TEXT NOT NULL DEFAULT 'personal',
+    created_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(name, library)
+  );
+ 
+  CREATE TABLE IF NOT EXISTS book_shelves (
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
+    PRIMARY KEY (book_id, shelf_id)
+  );
+ 
+  CREATE TABLE IF NOT EXISTS tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE,
+    library TEXT NOT NULL DEFAULT 'personal',
+    created_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(name, library)
+  );
+ 
+  CREATE TABLE IF NOT EXISTS book_tags (
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (book_id, tag_id)
+  );
+ 
+  CREATE TABLE IF NOT EXISTS reading_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    duration_days INTEGER NOT NULL
+  );
+ 
+  -- Every time a book is checked out, one row here — closed out (returned_at
+  -- set) on return. This is the source of truth for "who has borrowed this
+  -- book, and when" (books.borrower/checked_out_at only reflect the CURRENT
+  -- loan, if any). Borrowers can also leave their own notes + rating for the
+  -- read, separate from the owner's own notes/rating on the book itself.
+  CREATE TABLE IF NOT EXISTS checkout_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    borrower TEXT NOT NULL,
+    checked_out_at TEXT NOT NULL,
+    returned_at TEXT,
+    notes TEXT,
+    rating INTEGER
+  );
+`);
+ 
+// Seed the two libraries that used to be hardcoded, so existing data (which
+// used the literal strings 'personal'/'school' in books.library etc.) keeps
+// resolving correctly once libraries become a real, addable list.
+const libraryCountRow = db.prepare('SELECT COUNT(*) AS n FROM libraries').get();
+if (libraryCountRow.n === 0) {
+  const seedLibraryStmt = db.prepare('INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)');
+  seedLibraryStmt.run('personal', 'Personal', '📚', 0);
+  seedLibraryStmt.run('school', 'School', '🏫', 1);
+}
+ 
+// Migrate shelves/tags tables that predate the two-library split — they used
+// to have a single globally-unique `name`; now it's unique per (name, library).
+// SQLite can't alter a UNIQUE constraint in place, so rebuild the table.
+//
+// Gotcha: book_shelves/book_tags hold FOREIGN KEY (shelf_id) REFERENCES
+// shelves(id) / (tag_id) REFERENCES tags(id). By default SQLite's
+// `ALTER TABLE ... RENAME TO` auto-rewrites those *other* tables' stored
+// FK clauses to point at the new `_old` name — so once we DROP TABLE
+// shelves_old, book_shelves is left with a dangling "REFERENCES
+// shelves_old(id)" that SQLite only notices (as a baffling "no such
+// table: main.shelves_old") the next time it has to reparse the schema,
+// which can be an unrelated statement far below this block. Since we
+// recreate the table under its original name anyway, we don't want that
+// rewrite at all — `legacy_alter_table = ON` turns it off.
+db.pragma('foreign_keys = OFF');
+db.pragma('legacy_alter_table = ON');
+for (const [table, columnsSql, copyCols] of [
+  [
+    'shelves',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE, library TEXT NOT NULL DEFAULT 'personal', created_at TEXT DEFAULT (datetime('now')), UNIQUE(name, library)`,
+    'id, name, created_at',
+  ],
+  [
+    'tags',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL COLLATE NOCASE, library TEXT NOT NULL DEFAULT 'personal', created_at TEXT DEFAULT (datetime('now')), UNIQUE(name, library)`,
+    'id, name, created_at',
+  ],
+]) {
+  const info = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (info.length && !info.some((c) => c.name === 'library')) {
+    db.exec(`
+      ALTER TABLE ${table} RENAME TO ${table}_old;
+      CREATE TABLE ${table} (${columnsSql});
+      INSERT INTO ${table} (${copyCols}, library) SELECT ${copyCols}, 'personal' FROM ${table}_old;
+      DROP TABLE ${table}_old;
+    `);
+  }
+}
+db.pragma('legacy_alter_table = OFF');
+db.pragma('foreign_keys = ON');
+ 
+// Migration for databases created before checkout/read/shelves/tags/reading
+// stats/library support existed.
+const existingColumns = new Set(db.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
+for (const [col, def] of Object.entries({
+  status: "TEXT NOT NULL DEFAULT 'available'",
+  borrower: 'TEXT',
+  checked_out_at: 'TEXT',
+  due_at: 'TEXT',
+  is_read: 'INTEGER NOT NULL DEFAULT 0',
+  reading_status: "TEXT NOT NULL DEFAULT 'unread'",
+  reading_started_at: 'TEXT',
+  rating: 'INTEGER',
+  notes: 'TEXT',
+  genre: 'TEXT',
+  fiction_type: 'TEXT',
+  library: "TEXT NOT NULL DEFAULT 'personal'",
+})) {
+  if (!existingColumns.has(col)) {
+    db.exec(`ALTER TABLE books ADD COLUMN ${col} ${def}`);
+  }
+}
+// One-time backfill: carry the old is_read flag into the new reading_status
+// column for libraries that were created before "reading" existed.
+if (!existingColumns.has('reading_status')) {
+  db.exec(`UPDATE books SET reading_status = 'read' WHERE is_read = 1 AND reading_status = 'unread'`);
+}
+ 
 // ---------- Libraries (dynamic — not just "personal"/"school") ----------
-const LIST_LIBRARIES_SQL = 'SELECT * FROM libraries ORDER BY sort_order ASC, name COLLATE NOCASE ASC';
-const FIND_LIBRARY_BY_SLUG_SQL = 'SELECT * FROM libraries WHERE slug = ?';
-const INSERT_LIBRARY_SQL = 'INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)';
-const MAX_LIBRARY_SORT_ORDER_SQL = 'SELECT MAX(sort_order) AS m FROM libraries';
-
+const listLibrariesStmt = db.prepare('SELECT * FROM libraries ORDER BY sort_order ASC, name COLLATE NOCASE ASC');
+const findLibraryBySlugStmt = db.prepare('SELECT * FROM libraries WHERE slug = ?');
+const insertLibraryStmt = db.prepare(
+  'INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)'
+);
+const maxLibrarySortOrderStmt = db.prepare('SELECT MAX(sort_order) AS m FROM libraries');
+ 
 function slugify(name) {
   return name
     .trim()
@@ -122,181 +218,193 @@ function slugify(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
 }
-
-async function uniqueLibrarySlug(name) {
+ 
+function uniqueLibrarySlug(name) {
   const base = slugify(name) || 'library';
   let slug = base;
   let n = 2;
-  while (await dbGet(FIND_LIBRARY_BY_SLUG_SQL, slug)) {
+  while (findLibraryBySlugStmt.get(slug)) {
     slug = `${base}-${n}`;
     n += 1;
   }
   return slug;
 }
-
+ 
 // Resolve any incoming "library" query/body value to a real library slug —
 // or the special 'all' value, which means "every library, unscoped". Falls
 // back to the first library (by sort order) for anything unrecognized.
-async function cleanLibrary(v) {
+function cleanLibrary(v) {
   if (v === 'all') return 'all';
-  if (v && (await dbGet(FIND_LIBRARY_BY_SLUG_SQL, v))) return v;
-  const libs = await dbAll(LIST_LIBRARIES_SQL);
+  if (v && findLibraryBySlugStmt.get(v)) return v;
+  const libs = listLibrariesStmt.all();
   return libs.length ? libs[0].slug : 'personal';
 }
-
-async function listLibrariesWithCounts() {
-  const counts = await dbAll('SELECT library, COUNT(*) AS n FROM books GROUP BY library');
+ 
+function listLibrariesWithCounts() {
+  const counts = db.prepare('SELECT library, COUNT(*) AS n FROM books GROUP BY library').all();
   const countMap = new Map(counts.map((c) => [c.library, c.n]));
-  const libs = await dbAll(LIST_LIBRARIES_SQL);
-  return libs.map((lib) => ({ ...lib, book_count: countMap.get(lib.slug) || 0 }));
+  return listLibrariesStmt.all().map((lib) => ({ ...lib, book_count: countMap.get(lib.slug) || 0 }));
 }
-
-// Note: D1 only supports positional `?` placeholders, not @name binding —
-// so unlike server.js's named-parameter insert, this one takes a plain
-// ordered array of values (see the two call sites below).
-const INSERT_BOOK_SQL = `
+ 
+const insertStmt = db.prepare(`
   INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, description, cover_url, source, genre, fiction_type, library)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`;
-const FIND_BY_ISBN_SQL = 'SELECT * FROM books WHERE isbn = ?';
-const FIND_BY_ID_SQL = 'SELECT * FROM books WHERE id = ?';
-const DELETE_BOOK_SQL = 'DELETE FROM books WHERE id = ?';
-const CHECKOUT_SQL = `
+  VALUES (@isbn, @title, @authors, @publisher, @published_date, @page_count, @description, @cover_url, @source, @genre, @fiction_type, @library)
+`);
+const findByIsbnStmt = db.prepare('SELECT * FROM books WHERE isbn = ?');
+const findByIdStmt = db.prepare('SELECT * FROM books WHERE id = ?');
+const deleteStmt = db.prepare('DELETE FROM books WHERE id = ?');
+const checkoutStmt = db.prepare(`
   UPDATE books
   SET status = 'checked_out', borrower = ?, checked_out_at = datetime('now'), due_at = ?
   WHERE id = ? AND status = 'available'
-`;
-const CHECKIN_SQL = `
+`);
+const checkinStmt = db.prepare(`
   UPDATE books
   SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL
   WHERE id = ? AND status = 'checked_out'
-`;
-const SET_READING_STATUS_SQL = 'UPDATE books SET reading_status = ?, reading_started_at = ? WHERE id = ?';
-const SET_READING_STARTED_SQL = 'UPDATE books SET reading_started_at = ? WHERE id = ?';
-const SET_RATING_SQL = 'UPDATE books SET rating = ? WHERE id = ?';
-const SET_NOTES_SQL = 'UPDATE books SET notes = ? WHERE id = ?';
-const SET_GENRE_SQL = 'UPDATE books SET genre = ?, fiction_type = ? WHERE id = ?';
-const SET_COVER_SQL = 'UPDATE books SET cover_url = ? WHERE id = ?';
-const SET_IS_READ_SQL = 'UPDATE books SET is_read = ? WHERE id = ?';
-const INSERT_SESSION_SQL = `
+`);
+const setReadingStatusStmt = db.prepare(
+  'UPDATE books SET reading_status = ?, reading_started_at = ? WHERE id = ?'
+);
+const setReadingStartedStmt = db.prepare('UPDATE books SET reading_started_at = ? WHERE id = ?');
+const setRatingStmt = db.prepare('UPDATE books SET rating = ? WHERE id = ?');
+const setNotesStmt = db.prepare('UPDATE books SET notes = ? WHERE id = ?');
+const setGenreStmt = db.prepare('UPDATE books SET genre = ?, fiction_type = ? WHERE id = ?');
+const setCoverStmt = db.prepare('UPDATE books SET cover_url = ? WHERE id = ?');
+const insertSessionStmt = db.prepare(`
   INSERT INTO reading_sessions (book_id, started_at, finished_at, duration_days)
   VALUES (?, ?, ?, ?)
-`;
-const SESSIONS_FOR_BOOK_SQL = 'SELECT * FROM reading_sessions WHERE book_id = ? ORDER BY finished_at DESC';
-const FIND_SESSION_SQL = 'SELECT * FROM reading_sessions WHERE id = ? AND book_id = ?';
-const UPDATE_SESSION_SQL = 'UPDATE reading_sessions SET started_at = ?, finished_at = ?, duration_days = ? WHERE id = ?';
-const DELETE_SESSION_SQL = 'DELETE FROM reading_sessions WHERE id = ?';
-
+`);
+const sessionsForBookStmt = db.prepare(`
+  SELECT * FROM reading_sessions WHERE book_id = ? ORDER BY finished_at DESC
+`);
+const findSessionStmt = db.prepare('SELECT * FROM reading_sessions WHERE id = ? AND book_id = ?');
+const updateSessionStmt = db.prepare(
+  'UPDATE reading_sessions SET started_at = ?, finished_at = ?, duration_days = ? WHERE id = ?'
+);
+const deleteSessionStmt = db.prepare('DELETE FROM reading_sessions WHERE id = ?');
+ 
 // Checkout / borrower history
-const INSERT_CHECKOUT_HISTORY_SQL = `
+const insertCheckoutHistoryStmt = db.prepare(`
   INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating)
   VALUES (?, ?, ?, ?, ?, ?)
-`;
-const OPEN_CHECKOUT_HISTORY_FOR_BOOK_SQL = `
+`);
+const openCheckoutHistoryForBookStmt = db.prepare(`
   SELECT * FROM checkout_history WHERE book_id = ? AND returned_at IS NULL ORDER BY checked_out_at DESC LIMIT 1
-`;
-const RETURN_CHECKOUT_HISTORY_SQL = 'UPDATE checkout_history SET returned_at = ? WHERE id = ?';
-const CHECKOUT_HISTORY_FOR_BOOK_SQL = 'SELECT * FROM checkout_history WHERE book_id = ? ORDER BY checked_out_at DESC';
-const FIND_CHECKOUT_HISTORY_SQL = 'SELECT * FROM checkout_history WHERE id = ? AND book_id = ?';
-const UPDATE_CHECKOUT_HISTORY_SQL = `
+`);
+const returnCheckoutHistoryStmt = db.prepare('UPDATE checkout_history SET returned_at = ? WHERE id = ?');
+const checkoutHistoryForBookStmt = db.prepare(`
+  SELECT * FROM checkout_history WHERE book_id = ? ORDER BY checked_out_at DESC
+`);
+const findCheckoutHistoryStmt = db.prepare('SELECT * FROM checkout_history WHERE id = ? AND book_id = ?');
+const updateCheckoutHistoryStmt = db.prepare(`
   UPDATE checkout_history SET borrower = ?, checked_out_at = ?, returned_at = ?, notes = ?, rating = ? WHERE id = ?
-`;
-const DELETE_CHECKOUT_HISTORY_SQL = 'DELETE FROM checkout_history WHERE id = ?';
-
+`);
+const deleteCheckoutHistoryStmt = db.prepare('DELETE FROM checkout_history WHERE id = ?');
+ 
 // Shelves
-const LIST_SHELVES_SQL = `
+const listShelvesStmt = db.prepare(`
   SELECT s.*, COUNT(bs.book_id) AS book_count
   FROM shelves s
   LEFT JOIN book_shelves bs ON bs.shelf_id = s.id
   WHERE s.library = ?
   GROUP BY s.id
   ORDER BY s.name COLLATE NOCASE
-`;
-const INSERT_SHELF_SQL = 'INSERT INTO shelves (name, library) VALUES (?, ?)';
-const FIND_SHELF_BY_NAME_SQL = 'SELECT * FROM shelves WHERE name = ? COLLATE NOCASE AND library = ?';
-const FIND_SHELF_BY_ID_SQL = 'SELECT * FROM shelves WHERE id = ?';
-const DELETE_SHELF_SQL = 'DELETE FROM shelves WHERE id = ?';
-const ADD_BOOK_TO_SHELF_SQL = 'INSERT OR IGNORE INTO book_shelves (book_id, shelf_id) VALUES (?, ?)';
-const REMOVE_BOOK_FROM_SHELF_SQL = 'DELETE FROM book_shelves WHERE book_id = ? AND shelf_id = ?';
-const SHELVES_FOR_BOOK_SQL = `
+`);
+const insertShelfStmt = db.prepare('INSERT INTO shelves (name, library) VALUES (?, ?)');
+const findShelfByNameStmt = db.prepare('SELECT * FROM shelves WHERE name = ? COLLATE NOCASE AND library = ?');
+const findShelfByIdStmt = db.prepare('SELECT * FROM shelves WHERE id = ?');
+const deleteShelfStmt = db.prepare('DELETE FROM shelves WHERE id = ?');
+const addBookToShelfStmt = db.prepare('INSERT OR IGNORE INTO book_shelves (book_id, shelf_id) VALUES (?, ?)');
+const removeBookFromShelfStmt = db.prepare('DELETE FROM book_shelves WHERE book_id = ? AND shelf_id = ?');
+const shelvesForBookStmt = db.prepare(`
   SELECT s.id, s.name FROM shelves s
   JOIN book_shelves bs ON bs.shelf_id = s.id
   WHERE bs.book_id = ?
   ORDER BY s.name COLLATE NOCASE
-`;
-
+`);
+ 
 // Tags
-const LIST_TAGS_SQL = `
+const listTagsStmt = db.prepare(`
   SELECT t.*, COUNT(bt.book_id) AS book_count
   FROM tags t
   LEFT JOIN book_tags bt ON bt.tag_id = t.id
   WHERE t.library = ?
   GROUP BY t.id
   ORDER BY t.name COLLATE NOCASE
-`;
-const INSERT_TAG_SQL = 'INSERT INTO tags (name, library) VALUES (?, ?)';
-const FIND_TAG_BY_NAME_SQL = 'SELECT * FROM tags WHERE name = ? COLLATE NOCASE AND library = ?';
-const ADD_BOOK_TAG_SQL = 'INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)';
-const REMOVE_BOOK_TAG_SQL = 'DELETE FROM book_tags WHERE book_id = ? AND tag_id = ?';
-const TAGS_FOR_BOOK_SQL = `
+`);
+const insertTagStmt = db.prepare('INSERT INTO tags (name, library) VALUES (?, ?)');
+const findTagByNameStmt = db.prepare('SELECT * FROM tags WHERE name = ? COLLATE NOCASE AND library = ?');
+const addBookTagStmt = db.prepare('INSERT OR IGNORE INTO book_tags (book_id, tag_id) VALUES (?, ?)');
+const removeBookTagStmt = db.prepare('DELETE FROM book_tags WHERE book_id = ? AND tag_id = ?');
+const tagsForBookStmt = db.prepare(`
   SELECT t.id, t.name FROM tags t
   JOIN book_tags bt ON bt.tag_id = t.id
   WHERE bt.book_id = ?
   ORDER BY t.name COLLATE NOCASE
-`;
-
+`);
+ 
 // List of distinct genres in use (per library, or every library at once), for
-// the filter dropdown.
-const LIST_GENRES_SQL = `
+// the filter dropdown. Genres live directly on the book row (not a separate
+// per-library table like shelves/tags), so an "all libraries" view is just a
+// second query with that one WHERE clause dropped.
+const listGenresStmt = db.prepare(`
   SELECT genre, COUNT(*) AS book_count
   FROM books
   WHERE genre IS NOT NULL AND genre != '' AND library = ?
   GROUP BY genre COLLATE NOCASE
   ORDER BY genre COLLATE NOCASE
-`;
-const LIST_GENRES_ALL_LIBRARIES_SQL = `
+`);
+const listGenresAllLibrariesStmt = db.prepare(`
   SELECT genre, COUNT(*) AS book_count
   FROM books
   WHERE genre IS NOT NULL AND genre != ''
   GROUP BY genre COLLATE NOCASE
   ORDER BY genre COLLATE NOCASE
-`;
-
+`);
+ 
 // Attach tags + shelves + reading history + borrower history to a raw book row.
-async function hydrateBook(book) {
+function hydrateBook(book) {
   if (!book) return book;
-  const history = await dbAll(CHECKOUT_HISTORY_FOR_BOOK_SQL, book.id);
+  const history = checkoutHistoryForBookStmt.all(book.id);
   return {
     ...book,
     is_read: !!book.is_read,
-    tags: await dbAll(TAGS_FOR_BOOK_SQL, book.id),
-    shelves: await dbAll(SHELVES_FOR_BOOK_SQL, book.id),
-    sessions: await dbAll(SESSIONS_FOR_BOOK_SQL, book.id),
+    tags: tagsForBookStmt.all(book.id),
+    shelves: shelvesForBookStmt.all(book.id),
+    sessions: sessionsForBookStmt.all(book.id),
     checkoutHistory: history,
     borrowerCount: new Set(history.map((h) => h.borrower.toLowerCase())).size,
   };
 }
-
-async function getBookOrNull(id) {
-  const book = await dbGet(FIND_BY_ID_SQL, id);
+ 
+function getBookOrNull(id) {
+  const book = findByIdStmt.get(id);
   return book ? hydrateBook(book) : null;
 }
-
-async function findOrCreateTag(name, library) {
+ 
+function findOrCreateTag(name, library) {
   const clean = name.trim();
   if (!clean) return null;
-  const existing = await dbGet(FIND_TAG_BY_NAME_SQL, clean, library);
+  const existing = findTagByNameStmt.get(clean, library);
   if (existing) return existing;
-  const info = await dbRun(INSERT_TAG_SQL, clean, library);
-  return { id: info.meta.last_row_id, name: clean, library };
+  const info = insertTagStmt.run(clean, library);
+  return { id: info.lastInsertRowid, name: clean, library };
 }
-
+ 
 // Build the (possibly filtered) list of books: text search, reading status,
 // shelf membership, tag, and/or genre — all combinable, scoped to a library
-// unless library is 'all' (every library at once).
-async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
-  const lib = await cleanLibrary(library);
+// unless library is 'all' (every library at once — shelf filtering doesn't
+// apply there since shelves belong to exactly one library, and a tag filter
+// matches the tag name in any library rather than one specific library's tag).
+function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
+  const lib = cleanLibrary(library);
   const joins = [];
+  // SQLite binds "?" placeholders in the order they appear in the final SQL
+  // TEXT, not the order values are pushed here — and the JOIN clauses are
+  // spliced in before the WHERE clause. So join params and where params are
+  // kept in two separate arrays and concatenated join-then-where below,
+  // matching the actual placeholder order in the assembled string.
   const joinParams = [];
   const where = [];
   const whereParams = [];
@@ -304,7 +412,7 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.library = ?');
     whereParams.push(lib);
   }
-
+ 
   if (shelfId) {
     joins.push('JOIN book_shelves fbs ON fbs.book_id = b.id AND fbs.shelf_id = ?');
     joinParams.push(shelfId);
@@ -330,52 +438,53 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.genre = ? COLLATE NOCASE');
     whereParams.push(genre);
   }
-
+ 
   let sql = 'SELECT DISTINCT b.* FROM books b ' + joins.join(' ');
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY b.added_at DESC';
-
-  const rows = await dbAll(sql, ...joinParams, ...whereParams);
-  return Promise.all(rows.map(hydrateBook));
+ 
+  return db.prepare(sql).all(...joinParams, ...whereParams).map(hydrateBook);
 }
-
+ 
 // ---------- Helpers ----------
-
+ 
+// Normalize a scanned/typed barcode into a clean ISBN-10/13 digit string.
 function normalizeIsbn(raw) {
   if (!raw) return '';
   return String(raw).trim().toUpperCase().replace(/[^0-9X]/g, '');
 }
-
+ 
 function isValidIsbn(isbn) {
   return isbn.length === 10 || isbn.length === 13;
 }
-
+ 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
-
+ 
 function isValidDateStr(s) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 }
-
+ 
 function daysBetween(startStr, endStr) {
   const start = new Date(startStr + 'T00:00:00Z');
   const end = new Date(endStr + 'T00:00:00Z');
   return Math.max(0, Math.round((end - start) / 86400000));
 }
-
+ 
 // Guess a single genre label + fiction/nonfiction classification from the
-// category/subject metadata a lookup API returns.
+// category/subject metadata a lookup API returns — no extra API calls, just
+// reads what Google Books / Open Library already gave us.
 function deriveGenre(categories, subjects) {
   let genre = null;
   let fictionType = 'Unknown';
-
+ 
   if (categories && categories.length) {
     const raw = categories[0];
     const joined = raw.toLowerCase();
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
-
+ 
     const segments = raw.split('/').map((s) => s.trim()).filter(Boolean);
     let last = segments[segments.length - 1] || raw;
     if (last.toLowerCase() === 'general' && segments.length > 1) {
@@ -388,13 +497,24 @@ function deriveGenre(categories, subjects) {
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
   }
-
+ 
   return { genre, fictionType };
 }
-
-// Look up book metadata by ISBN, trying Google Books first, then falling
-// back to the Open Library API.
+ 
+// Google Books' imageLinks URLs commonly come back as plain http:// even
+// though the underlying image is also served over https — behind an https
+// reverse proxy or tunnel (e.g. the Cloudflare Tunnel path in DEPLOYMENT.md)
+// that's mixed content, which browsers block. books.google.com and
+// covers.openlibrary.org both serve https fine, so it's safe to just force
+// the scheme.
+function toHttps(url) {
+  return url ? url.replace(/^http:/, 'https:') : url;
+}
+ 
+// Look up book metadata by ISBN, trying Google Books first, then
+// falling back to the Open Library API if nothing is found.
 async function lookupBook(isbn) {
+  // --- Google Books ---
   try {
     const res = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}`
@@ -412,8 +532,9 @@ async function lookupBook(isbn) {
           published_date: v.publishedDate || '',
           page_count: v.pageCount || null,
           description: v.description || '',
-          cover_url:
-            (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || '',
+          cover_url: toHttps(
+            (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || ''
+          ),
           source: 'google-books',
           genre,
           fiction_type: fictionType,
@@ -423,7 +544,8 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Google Books lookup failed:', err.message);
   }
-
+ 
+  // --- Open Library fallback ---
   try {
     const res = await fetch(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(
@@ -443,7 +565,7 @@ async function lookupBook(isbn) {
           published_date: entry.publish_date || '',
           page_count: entry.number_of_pages || null,
           description: '',
-          cover_url: (entry.cover && (entry.cover.medium || entry.cover.small)) || '',
+          cover_url: toHttps((entry.cover && (entry.cover.medium || entry.cover.small)) || ''),
           source: 'open-library',
           genre,
           fiction_type: fictionType,
@@ -453,25 +575,27 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Open Library lookup failed:', err.message);
   }
-
+ 
   return null;
 }
-
+ 
 // ---------- API routes ----------
-
+ 
+// Scan (or manually enter) an ISBN. Looks up metadata and saves it into the
+// given library ("personal" or "school", defaults to "personal").
 app.post('/api/scan', async (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn);
-  const library = await cleanLibrary(req.body.library);
-
+  const library = cleanLibrary(req.body.library);
+ 
   if (!isValidIsbn(isbn)) {
     return res.status(400).json({ error: `"${req.body.isbn}" doesn't look like a valid ISBN.` });
   }
-
-  const existing = await dbGet(FIND_BY_ISBN_SQL, isbn);
+ 
+  const existing = findByIsbnStmt.get(isbn);
   if (existing) {
-    return res.status(200).json({ book: await getBookOrNull(existing.id), duplicate: true });
+    return res.status(200).json({ book: getBookOrNull(existing.id), duplicate: true });
   }
-
+ 
   const meta = await lookupBook(isbn);
   if (!meta) {
     return res.status(404).json({
@@ -479,71 +603,80 @@ app.post('/api/scan', async (req, res) => {
       isbn,
     });
   }
-
-  await dbRun(
-    INSERT_BOOK_SQL,
+ 
+  const record = {
     isbn,
-    meta.title,
-    meta.authors,
-    meta.publisher,
-    meta.published_date,
-    meta.page_count,
-    meta.description,
-    meta.cover_url,
-    meta.source,
-    meta.genre || null,
-    meta.fiction_type || 'Unknown',
-    library
-  );
-  const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
+    title: meta.title,
+    authors: meta.authors,
+    publisher: meta.publisher,
+    published_date: meta.published_date,
+    page_count: meta.page_count,
+    description: meta.description,
+    cover_url: meta.cover_url,
+    source: meta.source,
+    genre: meta.genre || null,
+    fiction_type: meta.fiction_type || 'Unknown',
+    library,
+  };
+ 
+  insertStmt.run(record);
+  const saved = getBookOrNull(findByIsbnStmt.get(isbn).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
-
-app.post('/api/books', async (req, res) => {
+ 
+// Manually add a book (used when lookup fails or for records with no barcode).
+app.post('/api/books', (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn) || `manual-${Date.now()}`;
-  const library = await cleanLibrary(req.body.library);
-  const existing = await dbGet(FIND_BY_ISBN_SQL, isbn);
+  const library = cleanLibrary(req.body.library);
+  const existing = findByIsbnStmt.get(isbn);
   if (existing) {
-    return res.status(200).json({ book: await getBookOrNull(existing.id), duplicate: true });
+    return res.status(200).json({ book: getBookOrNull(existing.id), duplicate: true });
   }
-  await dbRun(
-    INSERT_BOOK_SQL,
+  const record = {
     isbn,
-    req.body.title || 'Untitled',
-    req.body.authors || '',
-    req.body.publisher || '',
-    req.body.published_date || '',
-    req.body.page_count || null,
-    req.body.description || '',
-    req.body.cover_url || '',
-    'manual',
-    req.body.genre || null,
-    req.body.fiction_type || 'Unknown',
-    library
-  );
-  const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
+    title: req.body.title || 'Untitled',
+    authors: req.body.authors || '',
+    publisher: req.body.publisher || '',
+    published_date: req.body.published_date || '',
+    page_count: req.body.page_count || null,
+    description: req.body.description || '',
+    cover_url: req.body.cover_url || '',
+    source: 'manual',
+    genre: req.body.genre || null,
+    fiction_type: req.body.fiction_type || 'Unknown',
+    library,
+  };
+  insertStmt.run(record);
+  const saved = getBookOrNull(findByIsbnStmt.get(isbn).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
-
-app.get('/api/books', async (req, res) => {
+ 
+// List / search / filter a library.
+// Query params: library ("personal" | "school"), q (text search),
+// status ("unread" | "reading" | "read"), shelf (shelf id), tag (tag name),
+// genre (genre label).
+app.get('/api/books', (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
   const shelfId = req.query.shelf ? Number(req.query.shelf) : null;
   const tag = (req.query.tag || '').trim();
   const genre = (req.query.genre || '').trim();
-  const library = await cleanLibrary(req.query.library);
-
-  res.json(await listBooks({ q, status, shelfId, tag, genre, library }));
+  const library = cleanLibrary(req.query.library);
+ 
+  res.json(listBooks({ q, status, shelfId, tag, genre, library }));
 });
-
-app.delete('/api/books/:id', async (req, res) => {
-  const info = await dbRun(DELETE_BOOK_SQL, req.params.id);
-  if (info.meta.changes === 0) return res.status(404).json({ error: 'Not found' });
+ 
+// Remove a book.
+app.delete('/api/books/:id', (req, res) => {
+  const info = deleteStmt.run(req.params.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
-
-app.post('/api/books/:id/checkout', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Check a book out to a borrower. Also opens a new checkout_history row —
+// the log of every borrow (used for "who's borrowed this and when").
+app.post('/api/books/:id/checkout', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   if (book.status === 'checked_out') {
     return res.status(409).json({ error: `"${book.title}" is already checked out.` });
@@ -551,30 +684,33 @@ app.post('/api/books/:id/checkout', async (req, res) => {
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const dueAt = (req.body.due_at || '').trim() || null;
-
-  await dbRun(CHECKOUT_SQL, borrower, dueAt, req.params.id);
-  await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, new Date().toISOString(), null, null, null);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  checkoutStmt.run(borrower, dueAt, req.params.id);
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/checkin', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Return a checked-out book. Closes out the open checkout_history row.
+app.post('/api/books/:id/checkin', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   if (book.status !== 'checked_out') {
     return res.status(409).json({ error: `"${book.title}" isn't checked out.` });
   }
-  await dbRun(CHECKIN_SQL, req.params.id);
-  const openEntry = await dbGet(OPEN_CHECKOUT_HISTORY_FOR_BOOK_SQL, req.params.id);
-  if (openEntry) await dbRun(RETURN_CHECKOUT_HISTORY_SQL, new Date().toISOString(), openEntry.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  checkinStmt.run(req.params.id);
+  const openEntry = openCheckoutHistoryForBookStmt.get(req.params.id);
+  if (openEntry) returnCheckoutHistoryStmt.run(new Date().toISOString(), openEntry.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
+ 
 // ---------- Borrower / checkout history ----------
-
-app.post('/api/books/:id/checkout-history', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Manually log a past borrow (backfilling one that predates this feature, or
+// one that never went through the live checkout/checkin flow).
+app.post('/api/books/:id/checkout-history', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-
+ 
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -593,17 +729,18 @@ app.post('/api/books/:id/checkout-history', async (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
-
-  await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
-  res.status(201).json({ book: await getBookOrNull(req.params.id) });
+ 
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
+  res.status(201).json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/checkout-history/:historyId', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Edit a checkout_history entry — dates, the borrower's notes, or their rating.
+app.post('/api/books/:id/checkout-history/:historyId', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-  const entry = await dbGet(FIND_CHECKOUT_HISTORY_SQL, req.params.historyId, req.params.id);
+  const entry = findCheckoutHistoryStmt.get(req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
-
+ 
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -622,54 +759,65 @@ app.post('/api/books/:id/checkout-history/:historyId', async (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
-
-  await dbRun(UPDATE_CHECKOUT_HISTORY_SQL, borrower, checkedOutAt, returnedAt, notes, rating, req.params.historyId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  updateCheckoutHistoryStmt.run(borrower, checkedOutAt, returnedAt, notes, rating, req.params.historyId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.delete('/api/books/:id/checkout-history/:historyId', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Delete a checkout_history entry (e.g. logged by mistake).
+app.delete('/api/books/:id/checkout-history/:historyId', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-  const entry = await dbGet(FIND_CHECKOUT_HISTORY_SQL, req.params.historyId, req.params.id);
+  const entry = findCheckoutHistoryStmt.get(req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
-
-  await dbRun(DELETE_CHECKOUT_HISTORY_SQL, req.params.historyId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  deleteCheckoutHistoryStmt.run(req.params.historyId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/status', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Set a book's reading status: unread / reading / read.
+// Moving into "reading" records a start date. Moving from "reading" into
+// "read" closes out a reading_sessions row (start date, finish date, and
+// duration) that powers the Reading Stats page. Skipping straight from
+// "unread" to "read" (no start date available) just updates the status —
+// there's nothing to compute a pace/duration data point from.
+app.post('/api/books/:id/status', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
-
+ 
   const status = req.body.status;
   if (!['unread', 'reading', 'read'].includes(status)) {
     return res.status(400).json({ error: 'status must be unread, reading, or read.' });
   }
-
+ 
   if (status === book.reading_status) {
-    return res.json({ book: await getBookOrNull(req.params.id) });
+    return res.json({ book: getBookOrNull(req.params.id) });
   }
-
+ 
   if (status === 'reading') {
-    await dbRun(SET_READING_STATUS_SQL, 'reading', todayStr(), req.params.id);
+    setReadingStatusStmt.run('reading', todayStr(), req.params.id);
   } else if (status === 'read') {
     if (book.reading_status === 'reading' && book.reading_started_at) {
       const finishedAt = todayStr();
       const duration = daysBetween(book.reading_started_at, finishedAt);
-      await dbRun(INSERT_SESSION_SQL, req.params.id, book.reading_started_at, finishedAt, duration);
+      insertSessionStmt.run(req.params.id, book.reading_started_at, finishedAt, duration);
     }
-    await dbRun(SET_READING_STATUS_SQL, 'read', null, req.params.id);
+    setReadingStatusStmt.run('read', null, req.params.id);
   } else {
-    await dbRun(SET_READING_STATUS_SQL, 'unread', null, req.params.id);
+    // back to unread — clears any in-progress start date without logging a session
+    setReadingStatusStmt.run('unread', null, req.params.id);
   }
-
-  await dbRun(SET_IS_READ_SQL, status === 'read' ? 1 : 0, req.params.id);
-
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  // Keep the legacy is_read flag in sync for any old data paths.
+  db.prepare('UPDATE books SET is_read = ? WHERE id = ?').run(status === 'read' ? 1 : 0, req.params.id);
+ 
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/reading-started', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Edit the start date of a book currently marked "Reading" — in case the
+// user forgot to flip the toggle on the day they actually started.
+app.post('/api/books/:id/reading-started', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   if (book.reading_status !== 'reading') {
     return res.status(409).json({ error: 'This book isn’t currently marked "Reading".' });
@@ -681,16 +829,19 @@ app.post('/api/books/:id/reading-started', async (req, res) => {
   if (startedAt > todayStr()) {
     return res.status(400).json({ error: 'The start date can’t be in the future.' });
   }
-  await dbRun(SET_READING_STARTED_SQL, startedAt, req.params.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  setReadingStartedStmt.run(startedAt, req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/sessions/:sessionId', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Edit a completed reading session's start/finish dates (e.g. correcting a
+// mistake) — recomputes its duration. Works on any past session, not just
+// the most recent one.
+app.post('/api/books/:id/sessions/:sessionId', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-  const session = await dbGet(FIND_SESSION_SQL, req.params.sessionId, req.params.id);
+  const session = findSessionStmt.get(req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
-
+ 
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -702,16 +853,19 @@ app.post('/api/books/:id/sessions/:sessionId', async (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
-
+ 
   const duration = daysBetween(startedAt, finishedAt);
-  await dbRun(UPDATE_SESSION_SQL, startedAt, finishedAt, duration, req.params.sessionId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  updateSessionStmt.run(startedAt, finishedAt, duration, req.params.sessionId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/sessions', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Log an additional reading session by hand — for backfilling a re-read (or
+// any past read that was never tracked through the status toggle). A book
+// can accumulate any number of these over time.
+app.post('/api/books/:id/sessions', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-
+ 
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -723,196 +877,221 @@ app.post('/api/books/:id/sessions', async (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
-
+ 
   const duration = daysBetween(startedAt, finishedAt);
-  await dbRun(INSERT_SESSION_SQL, req.params.id, startedAt, finishedAt, duration);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  insertSessionStmt.run(req.params.id, startedAt, finishedAt, duration);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.delete('/api/books/:id/sessions/:sessionId', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Delete a logged reading session (e.g. one added by mistake).
+app.delete('/api/books/:id/sessions/:sessionId', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-  const session = await dbGet(FIND_SESSION_SQL, req.params.sessionId, req.params.id);
+  const session = findSessionStmt.get(req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
-
-  await dbRun(DELETE_SESSION_SQL, req.params.sessionId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  deleteSessionStmt.run(req.params.sessionId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/rating', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Rate a book (1-5 stars, or null to clear).
+app.post('/api/books/:id/rating', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   const rating = req.body.rating === null || req.body.rating === undefined ? null : Number(req.body.rating);
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or null).' });
   }
-  await dbRun(SET_RATING_SQL, rating, req.params.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  setRatingStmt.run(rating, req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/notes', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Save free-form notes/comments about a book.
+app.post('/api/books/:id/notes', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
-  await dbRun(SET_NOTES_SQL, (req.body.notes || '').toString(), req.params.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  setNotesStmt.run((req.body.notes || '').toString(), req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/genre', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Manually set/override a book's genre + fiction/nonfiction classification.
+app.post('/api/books/:id/genre', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   const genre = (req.body.genre || '').trim() || null;
   const fictionType = ['Fiction', 'Nonfiction', 'Unknown'].includes(req.body.fiction_type)
     ? req.body.fiction_type
     : 'Unknown';
-  await dbRun(SET_GENRE_SQL, genre, fictionType, req.params.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  setGenreStmt.run(genre, fictionType, req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.post('/api/books/:id/cover', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Replace (or clear) a book's cover image — either a pasted image URL or a
+// data: URL from an uploaded file (the client downsizes it before sending).
+app.post('/api/books/:id/cover', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   const coverUrl = (req.body.cover_url || '').toString().trim();
   if (coverUrl.length > 6_000_000) {
     return res.status(413).json({ error: 'That image is too large — try a smaller one.' });
   }
-  await dbRun(SET_COVER_SQL, coverUrl || null, req.params.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+  setCoverStmt.run(coverUrl || null, req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
+ 
 // ---------- Shelves ----------
-
-app.get('/api/shelves', async (req, res) => {
-  res.json(await dbAll(LIST_SHELVES_SQL, await cleanLibrary(req.query.library)));
+ 
+// List all shelves in a library, with how many books are on each.
+app.get('/api/shelves', (req, res) => {
+  res.json(listShelvesStmt.all(cleanLibrary(req.query.library)));
 });
-
-app.post('/api/shelves', async (req, res) => {
+ 
+// Create a new (empty) shelf in a library.
+app.post('/api/shelves', (req, res) => {
   const name = (req.body.name || '').trim();
-  const library = await cleanLibrary(req.body.library);
+  const library = cleanLibrary(req.body.library);
   if (!name) return res.status(400).json({ error: 'A shelf name is required.' });
-
-  const existing = await dbGet(FIND_SHELF_BY_NAME_SQL, name, library);
+ 
+  const existing = findShelfByNameStmt.get(name, library);
   if (existing) return res.status(200).json({ shelf: existing, duplicate: true });
-
-  const info = await dbRun(INSERT_SHELF_SQL, name, library);
-  res.status(201).json({ shelf: await dbGet(FIND_SHELF_BY_ID_SQL, info.meta.last_row_id), duplicate: false });
+ 
+  const info = insertShelfStmt.run(name, library);
+  res.status(201).json({ shelf: findShelfByIdStmt.get(info.lastInsertRowid), duplicate: false });
 });
-
-app.delete('/api/shelves/:id', async (req, res) => {
-  const info = await dbRun(DELETE_SHELF_SQL, req.params.id);
-  if (info.meta.changes === 0) return res.status(404).json({ error: 'Not found' });
+ 
+// Delete a shelf (books on it are untouched, just un-shelved).
+app.delete('/api/shelves/:id', (req, res) => {
+  const info = deleteShelfStmt.run(req.params.id);
+  if (info.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
-
-app.post('/api/books/:id/shelves', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Add a book to a shelf.
+app.post('/api/books/:id/shelves', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const shelfId = Number(req.body.shelf_id);
-  const shelf = await dbGet(FIND_SHELF_BY_ID_SQL, shelfId);
+  const shelf = findShelfByIdStmt.get(shelfId);
   if (!shelf) return res.status(404).json({ error: 'Shelf not found' });
-
-  await dbRun(ADD_BOOK_TO_SHELF_SQL, req.params.id, shelfId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  addBookToShelfStmt.run(req.params.id, shelfId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.delete('/api/books/:id/shelves/:shelfId', async (req, res) => {
-  if (!(await dbGet(FIND_BY_ID_SQL, req.params.id))) return res.status(404).json({ error: 'Book not found' });
-  await dbRun(REMOVE_BOOK_FROM_SHELF_SQL, req.params.id, req.params.shelfId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+// Remove a book from a shelf.
+app.delete('/api/books/:id/shelves/:shelfId', (req, res) => {
+  if (!findByIdStmt.get(req.params.id)) return res.status(404).json({ error: 'Book not found' });
+  removeBookFromShelfStmt.run(req.params.id, req.params.shelfId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
+ 
 // ---------- Tags ----------
-
-app.get('/api/tags', async (req, res) => {
-  res.json(await dbAll(LIST_TAGS_SQL, await cleanLibrary(req.query.library)));
+ 
+// List all tags in a library, with how many books use each.
+app.get('/api/tags', (req, res) => {
+  res.json(listTagsStmt.all(cleanLibrary(req.query.library)));
 });
-
-app.post('/api/books/:id/tags', async (req, res) => {
-  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+ 
+// Add a tag to a book (creates the tag if it doesn't exist yet, scoped to
+// the book's own library).
+app.post('/api/books/:id/tags', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
-  const tag = await findOrCreateTag(req.body.tag || '', book.library);
+  const tag = findOrCreateTag(req.body.tag || '', book.library);
   if (!tag) return res.status(400).json({ error: 'A tag name is required.' });
-
-  await dbRun(ADD_BOOK_TAG_SQL, req.params.id, tag.id);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+  addBookTagStmt.run(req.params.id, tag.id);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
-app.delete('/api/books/:id/tags/:tagId', async (req, res) => {
-  if (!(await dbGet(FIND_BY_ID_SQL, req.params.id))) return res.status(404).json({ error: 'Book not found' });
-  await dbRun(REMOVE_BOOK_TAG_SQL, req.params.id, req.params.tagId);
-  res.json({ book: await getBookOrNull(req.params.id) });
+ 
+// Remove a tag from a book.
+app.delete('/api/books/:id/tags/:tagId', (req, res) => {
+  if (!findByIdStmt.get(req.params.id)) return res.status(404).json({ error: 'Book not found' });
+  removeBookTagStmt.run(req.params.id, req.params.tagId);
+  res.json({ book: getBookOrNull(req.params.id) });
 });
-
+ 
 // ---------- Genres ----------
-
-app.get('/api/genres', async (req, res) => {
-  const lib = await cleanLibrary(req.query.library);
-  res.json(lib === 'all' ? await dbAll(LIST_GENRES_ALL_LIBRARIES_SQL) : await dbAll(LIST_GENRES_SQL, lib));
+ 
+app.get('/api/genres', (req, res) => {
+  const lib = cleanLibrary(req.query.library);
+  res.json(lib === 'all' ? listGenresAllLibrariesStmt.all() : listGenresStmt.all(lib));
 });
-
+ 
 // ---------- Libraries ----------
-
-app.get('/api/libraries', async (req, res) => {
-  res.json(await listLibrariesWithCounts());
+ 
+// List every library, each with how many books it holds — for the "Select
+// Library" pickers (Libraries page, Add a Book, Checkout) and the "Add new
+// library" flow.
+app.get('/api/libraries', (req, res) => {
+  res.json(listLibrariesWithCounts());
 });
-
-app.post('/api/libraries', async (req, res) => {
+ 
+// Create a new library. The slug is derived from the name and guaranteed
+// unique (appending "-2", "-3", … on a collision).
+app.post('/api/libraries', (req, res) => {
   const name = (req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'A library name is required.' });
   if (name.length > 60) return res.status(400).json({ error: 'That name is too long.' });
-
+ 
   const icon = (req.body.icon || '').trim().slice(0, 4) || '📚';
-  const slug = await uniqueLibrarySlug(name);
-  const maxSort = await dbGet(MAX_LIBRARY_SORT_ORDER_SQL);
-  const sortOrder = (maxSort.m || 0) + 1;
-
-  await dbRun(INSERT_LIBRARY_SQL, slug, name, icon, sortOrder);
-  res.status(201).json({ library: await dbGet(FIND_LIBRARY_BY_SLUG_SQL, slug) });
+  const slug = uniqueLibrarySlug(name);
+  const sortOrder = ((maxLibrarySortOrderStmt.get().m) || 0) + 1;
+ 
+  insertLibraryStmt.run(slug, name, icon, sortOrder);
+  res.status(201).json({ library: findLibraryBySlugStmt.get(slug) });
 });
-
-app.get('/api/books/by-isbn/:isbn', async (req, res) => {
+ 
+// Look up a book by ISBN within one library — used by Checkout's
+// scan-to-find (the library is already chosen there, so there's no
+// duplicate-library ambiguity the way there is on Add a Book).
+app.get('/api/books/by-isbn/:isbn', (req, res) => {
   const isbn = normalizeIsbn(req.params.isbn);
-  const library = await cleanLibrary(req.query.library);
-  const book = await dbGet(FIND_BY_ISBN_SQL, isbn);
+  const library = cleanLibrary(req.query.library);
+  const book = findByIsbnStmt.get(isbn);
   if (!book || (library !== 'all' && book.library !== library)) {
     return res.status(404).json({ error: `No book with ISBN ${isbn} in this library.`, isbn });
   }
-  res.json({ book: await getBookOrNull(book.id) });
+  res.json({ book: getBookOrNull(book.id) });
 });
-
+ 
 // ---------- Home dashboard ----------
-
-app.get('/api/home-summary', async (req, res) => {
-  const readingLib = req.query.readingLib ? await cleanLibrary(req.query.readingLib) : 'all';
-  const addedLib = req.query.addedLib ? await cleanLibrary(req.query.addedLib) : 'all';
-
-  const totalBooks = (await dbGet('SELECT COUNT(*) AS n FROM books')).n;
-  const currentlyReading = (await dbGet(`SELECT COUNT(*) AS n FROM books WHERE reading_status = 'reading'`)).n;
-  const checkedOut = (await dbGet(`SELECT COUNT(*) AS n FROM books WHERE status = 'checked_out'`)).n;
-  const totalLibraries = (await dbGet('SELECT COUNT(*) AS n FROM libraries')).n;
-
-  const recentlyAddedRows =
+ 
+app.get('/api/home-summary', (req, res) => {
+  // Each section's library filter is independent (defaults to "all" —
+  // across every library — when not given), while the KPI tiles up top
+  // always reflect the whole collection regardless of either filter.
+  const readingLib = req.query.readingLib ? cleanLibrary(req.query.readingLib) : 'all';
+  const addedLib = req.query.addedLib ? cleanLibrary(req.query.addedLib) : 'all';
+ 
+  const totalBooks = db.prepare('SELECT COUNT(*) AS n FROM books').get().n;
+  const currentlyReading = db.prepare(`SELECT COUNT(*) AS n FROM books WHERE reading_status = 'reading'`).get().n;
+  const checkedOut = db.prepare(`SELECT COUNT(*) AS n FROM books WHERE status = 'checked_out'`).get().n;
+  const totalLibraries = db.prepare('SELECT COUNT(*) AS n FROM libraries').get().n;
+ 
+  const recentlyAdded = (
     addedLib === 'all'
-      ? await dbAll('SELECT * FROM books ORDER BY added_at DESC LIMIT 8')
-      : await dbAll('SELECT * FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 8', addedLib);
-  const recentlyAdded = await Promise.all(recentlyAddedRows.map(hydrateBook));
-
-  const currentlyReadingRows =
+      ? db.prepare('SELECT * FROM books ORDER BY added_at DESC LIMIT 8').all()
+      : db.prepare('SELECT * FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 8').all(addedLib)
+  ).map(hydrateBook);
+ 
+  const currentlyReadingBooks = (
     readingLib === 'all'
-      ? await dbAll(`SELECT * FROM books WHERE reading_status = 'reading' ORDER BY reading_started_at DESC LIMIT 8`)
-      : await dbAll(
-          `SELECT * FROM books WHERE reading_status = 'reading' AND library = ? ORDER BY reading_started_at DESC LIMIT 8`,
-          readingLib
-        );
-  const currentlyReadingBooks = await Promise.all(currentlyReadingRows.map(hydrateBook));
-
+      ? db.prepare(`SELECT * FROM books WHERE reading_status = 'reading' ORDER BY reading_started_at DESC LIMIT 8`).all()
+      : db
+          .prepare(`SELECT * FROM books WHERE reading_status = 'reading' AND library = ? ORDER BY reading_started_at DESC LIMIT 8`)
+          .all(readingLib)
+  ).map(hydrateBook);
+ 
   res.json({ totalBooks, currentlyReading, checkedOut, totalLibraries, recentlyAdded, currentlyReadingBooks });
 });
-
+ 
 // ---------- Reading Stats ----------
-
-const PACE_FAST_MIN = 40;
-const PACE_MODERATE_MIN = 15;
-
+ 
+// Pace buckets, in pages/day. Same thresholds used everywhere pace is bucketed.
+const PACE_FAST_MIN = 40; // pages/day and above = fast
+const PACE_MODERATE_MIN = 15; // pages/day and above (below fast) = moderate
+ 
 function paceBucket(pages, durationDays) {
   if (!pages || pages <= 0) return 'unknown';
   const effectiveDays = Math.max(1, durationDays);
@@ -921,16 +1100,19 @@ function paceBucket(pages, durationDays) {
   if (pace >= PACE_MODERATE_MIN) return 'moderate';
   return 'slow';
 }
-
+ 
 function pageLengthBucket(pages) {
   if (!pages || pages <= 0) return 'unknown';
   if (pages < 300) return 'under300';
   if (pages < 500) return '300to499';
   return '500plus';
 }
-
-async function completedSessions({ from, to, library } = {}) {
-  const lib = await cleanLibrary(library);
+ 
+// Fetch every completed reading session for one library, joined with the
+// book's current metadata (tags/genre/authors/page_count), optionally
+// restricted to a finished_at date range.
+function completedSessions({ from, to, library } = {}) {
+  const lib = cleanLibrary(library);
   const where = [];
   const params = [];
   if (lib !== 'all') {
@@ -953,24 +1135,23 @@ async function completedSessions({ from, to, library } = {}) {
   `;
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY rs.finished_at ASC';
-  const sessions = await dbAll(sql, ...params);
-
-  const results = [];
-  for (const s of sessions) {
-    const tagRows = await dbAll('SELECT t.name FROM tags t JOIN book_tags bt ON bt.tag_id = t.id WHERE bt.book_id = ?', s.book_id);
-    results.push({ ...s, tags: tagRows.map((t) => t.name) });
-  }
-  return results;
+  const sessions = db.prepare(sql).all(...params);
+ 
+  const tagStmt = db.prepare(`
+    SELECT t.name FROM tags t JOIN book_tags bt ON bt.tag_id = t.id WHERE bt.book_id = ?
+  `);
+  return sessions.map((s) => ({ ...s, tags: tagStmt.all(s.book_id).map((t) => t.name) }));
 }
-
-async function buildStats({ from, to, library } = {}) {
-  const sessions = await completedSessions({ from, to, library });
-
+ 
+function buildStats({ from, to, library } = {}) {
+  const sessions = completedSessions({ from, to, library });
+ 
   const totals = {
     booksRead: sessions.length,
     pagesRead: sessions.reduce((sum, s) => sum + (s.page_count || 0), 0),
   };
-
+ 
+  // Books & pages by tag (top 12, rest folded into "Other").
   const tagMap = new Map();
   for (const s of sessions) {
     const tags = s.tags.length ? s.tags : ['Untagged'];
@@ -987,19 +1168,23 @@ async function buildStats({ from, to, library } = {}) {
     byTagDropped = byTag.length - 12;
     byTag = byTag.slice(0, 12);
   }
-
+ 
+  // Pace buckets.
   const pace = { slow: 0, moderate: 0, fast: 0, unknown: 0 };
   for (const s of sessions) pace[paceBucket(s.page_count, s.duration_days)] += 1;
-
+ 
+  // Page-length buckets.
   const pageLength = { under300: 0, '300to499': 0, '500plus': 0, unknown: 0 };
   for (const s of sessions) pageLength[pageLengthBucket(s.page_count)] += 1;
-
+ 
+  // Fiction vs nonfiction.
   const fictionType = { Fiction: 0, Nonfiction: 0, Unknown: 0 };
   for (const s of sessions) {
     const key = ['Fiction', 'Nonfiction'].includes(s.fiction_type) ? s.fiction_type : 'Unknown';
     fictionType[key] += 1;
   }
-
+ 
+  // Books per genre.
   const genreMap = new Map();
   for (const s of sessions) {
     const g = s.genre || 'Unclassified';
@@ -1008,7 +1193,8 @@ async function buildStats({ from, to, library } = {}) {
   const byGenre = [...genreMap.entries()]
     .map(([genre, count]) => ({ genre, count }))
     .sort((a, b) => b.count - a.count);
-
+ 
+  // Top authors (top 10).
   const authorMap = new Map();
   for (const s of sessions) {
     const a = s.authors || 'Unknown author';
@@ -1019,22 +1205,24 @@ async function buildStats({ from, to, library } = {}) {
     .sort((a, b) => b.count - a.count);
   const topAuthorsDropped = Math.max(0, topAuthors.length - 10);
   topAuthors = topAuthors.slice(0, 10);
-
+ 
+  // Books & pages read over time (by month).
   const monthMap = new Map();
   for (const s of sessions) {
-    const month = s.finished_at.slice(0, 7);
+    const month = s.finished_at.slice(0, 7); // YYYY-MM
     const cur = monthMap.get(month) || { month, books: 0, pages: 0 };
     cur.books += 1;
     cur.pages += s.page_count || 0;
     monthMap.set(month, cur);
   }
   const overTime = [...monthMap.values()].sort((a, b) => a.month.localeCompare(b.month));
-
-  const lib = await cleanLibrary(library);
+ 
+  // Ratings — all-time, not date-scoped (a rating has no date of its own).
+  const lib = cleanLibrary(library);
   const ratedBooks =
     lib === 'all'
-      ? await dbAll(`SELECT rating FROM books WHERE reading_status = 'read' AND rating IS NOT NULL`)
-      : await dbAll(`SELECT rating FROM books WHERE reading_status = 'read' AND rating IS NOT NULL AND library = ?`, lib);
+      ? db.prepare(`SELECT rating FROM books WHERE reading_status = 'read' AND rating IS NOT NULL`).all()
+      : db.prepare(`SELECT rating FROM books WHERE reading_status = 'read' AND rating IS NOT NULL AND library = ?`).all(lib);
   const ratingDistribution = [1, 2, 3, 4, 5].map((r) => ({
     rating: r,
     count: ratedBooks.filter((b) => b.rating === r).length,
@@ -1042,7 +1230,7 @@ async function buildStats({ from, to, library } = {}) {
   const avgRating = ratedBooks.length
     ? ratedBooks.reduce((sum, b) => sum + b.rating, 0) / ratedBooks.length
     : null;
-
+ 
   return {
     range: { from: from || null, to: to || null },
     totals: { ...totals, avgRating, ratedCount: ratedBooks.length },
@@ -1058,38 +1246,43 @@ async function buildStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
-
-app.get('/api/stats', async (req, res) => {
+ 
+app.get('/api/stats', (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
-  res.json(await buildStats({ from, to, library: req.query.library }));
+  res.json(buildStats({ from, to, library: req.query.library }));
 });
-
-app.get('/api/stats/years', async (req, res) => {
-  const lib = await cleanLibrary(req.query.library);
+ 
+// Years that have at least one completed reading session in a library (or
+// every library, for "all"), for the Wrapped picker.
+app.get('/api/stats/years', (req, res) => {
+  const lib = cleanLibrary(req.query.library);
   const rows =
     lib === 'all'
-      ? await dbAll(`SELECT DISTINCT substr(rs.finished_at, 1, 4) AS year FROM reading_sessions rs ORDER BY year DESC`)
-      : await dbAll(
-          `SELECT DISTINCT substr(rs.finished_at, 1, 4) AS year FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? ORDER BY year DESC`,
-          lib
-        );
+      ? db.prepare(`SELECT DISTINCT substr(rs.finished_at, 1, 4) AS year FROM reading_sessions rs ORDER BY year DESC`).all()
+      : db
+          .prepare(
+            `SELECT DISTINCT substr(rs.finished_at, 1, 4) AS year FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? ORDER BY year DESC`
+          )
+          .all(lib);
   res.json(rows.map((r) => Number(r.year)));
 });
-
-app.get('/api/stats/wrapped', async (req, res) => {
+ 
+// A single year's "Wrapped" summary, plus a year-by-year comparison series
+// across every year that has data (so years can be compared side by side).
+app.get('/api/stats/wrapped', (req, res) => {
   const year = (req.query.year || '').trim();
-  const library = await cleanLibrary(req.query.library);
+  const library = cleanLibrary(req.query.library);
   if (!year || !/^\d{4}$/.test(year)) {
     return res.status(400).json({ error: 'A 4-digit year is required.' });
   }
-
-  const yearStats = await buildStats({ from: `${year}-01-01`, to: `${year}-12-31`, library });
-
+ 
+  const yearStats = buildStats({ from: `${year}-01-01`, to: `${year}-12-31`, library });
+ 
   const topGenre = yearStats.byGenre[0] || null;
   const topAuthor = yearStats.topAuthors[0] || null;
-
-  const yearSessions = await completedSessions({ from: `${year}-01-01`, to: `${year}-12-31`, library });
+ 
+  const yearSessions = completedSessions({ from: `${year}-01-01`, to: `${year}-12-31`, library });
   let fastestBook = null;
   let longestBook = null;
   for (const s of yearSessions) {
@@ -1103,19 +1296,22 @@ app.get('/api/stats/wrapped', async (req, res) => {
       }
     }
   }
-
+ 
   const allYearsRows =
     library === 'all'
-      ? await dbAll(
-          `SELECT substr(rs.finished_at, 1, 4) AS year, COUNT(*) AS books, SUM(COALESCE(b.page_count, 0)) AS pages
-           FROM reading_sessions rs JOIN books b ON b.id = rs.book_id GROUP BY year ORDER BY year ASC`
-        )
-      : await dbAll(
-          `SELECT substr(rs.finished_at, 1, 4) AS year, COUNT(*) AS books, SUM(COALESCE(b.page_count, 0)) AS pages
-           FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? GROUP BY year ORDER BY year ASC`,
-          library
-        );
-
+      ? db
+          .prepare(
+            `SELECT substr(rs.finished_at, 1, 4) AS year, COUNT(*) AS books, SUM(COALESCE(b.page_count, 0)) AS pages
+             FROM reading_sessions rs JOIN books b ON b.id = rs.book_id GROUP BY year ORDER BY year ASC`
+          )
+          .all()
+      : db
+          .prepare(
+            `SELECT substr(rs.finished_at, 1, 4) AS year, COUNT(*) AS books, SUM(COALESCE(b.page_count, 0)) AS pages
+             FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? GROUP BY year ORDER BY year ASC`
+          )
+          .all(library);
+ 
   res.json({
     year: Number(year),
     totals: yearStats.totals,
@@ -1127,11 +1323,12 @@ app.get('/api/stats/wrapped', async (req, res) => {
     allYears: allYearsRows.map((r) => ({ year: Number(r.year), books: r.books, pages: r.pages })),
   });
 });
-
-// ---------- Checkout / borrower stats ----------
-
-async function buildCheckoutStats({ from, to, library } = {}) {
-  const lib = await cleanLibrary(library);
+ 
+// ---------- Checkout / borrower stats (mirrors Reading Stats, but for who's
+// borrowed what — powers the "Reading Stats" tab on the Checkout page) ----------
+ 
+function buildCheckoutStats({ from, to, library } = {}) {
+  const lib = cleanLibrary(library);
   const where = [];
   const params = [];
   if (lib !== 'all') {
@@ -1154,12 +1351,12 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   `;
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY ch.checked_out_at ASC';
-  const entries = await dbAll(sql, ...params);
-
+  const entries = db.prepare(sql).all(...params);
+ 
   const totalCheckouts = entries.length;
   const distinctBorrowers = new Set(entries.map((e) => e.borrower.toLowerCase())).size;
   const currentlyOut = entries.filter((e) => !e.returned_at).length;
-
+ 
   const borrowerMap = new Map();
   for (const e of entries) {
     const key = e.borrower.trim();
@@ -1170,7 +1367,7 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   let topBorrowers = [...borrowerMap.values()].sort((a, b) => b.count - a.count);
   const topBorrowersDropped = Math.max(0, topBorrowers.length - 10);
   topBorrowers = topBorrowers.slice(0, 10);
-
+ 
   const bookMap = new Map();
   for (const e of entries) {
     const cur = bookMap.get(e.book_id) || { book_id: e.book_id, title: e.title, authors: e.authors, count: 0 };
@@ -1180,18 +1377,18 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   let mostBorrowedBooks = [...bookMap.values()].sort((a, b) => b.count - a.count);
   const mostBorrowedBooksDropped = Math.max(0, mostBorrowedBooks.length - 10);
   mostBorrowedBooks = mostBorrowedBooks.slice(0, 10);
-
+ 
   const monthMap = new Map();
   for (const e of entries) {
     const month = e.checked_out_at.slice(0, 7);
     monthMap.set(month, (monthMap.get(month) || 0) + 1);
   }
   const overTime = [...monthMap.entries()].map(([month, count]) => ({ month, count })).sort((a, b) => a.month.localeCompare(b.month));
-
+ 
   const rated = entries.filter((e) => e.rating !== null && e.rating !== undefined);
   const ratingDistribution = [1, 2, 3, 4, 5].map((r) => ({ rating: r, count: rated.filter((e) => e.rating === r).length }));
   const avgRating = rated.length ? rated.reduce((sum, e) => sum + e.rating, 0) / rated.length : null;
-
+ 
   return {
     range: { from: from || null, to: to || null },
     totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length },
@@ -1203,12 +1400,13 @@ async function buildCheckoutStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
-
-app.get('/api/checkout-stats', async (req, res) => {
+ 
+app.get('/api/checkout-stats', (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
-  res.json(await buildCheckoutStats({ from, to, library: req.query.library }));
+  res.json(buildCheckoutStats({ from, to, library: req.query.library }));
 });
-
-app.listen(3000);
-export default httpServerHandler({ port: 3000 });
+ 
+app.listen(PORT, () => {
+  console.log(`📚 Personal library server running at http://localhost:${PORT}`);
+});
