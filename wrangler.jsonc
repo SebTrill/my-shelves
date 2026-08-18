@@ -42,4 +42,5 @@
   "routes": [
     { "pattern": "my-shelves.com", "custom_domain": true }
   ]
+
 }
