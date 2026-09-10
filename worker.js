@@ -12,6 +12,10 @@
 import { env } from 'cloudflare:workers';
 import { httpServerHandler } from 'cloudflare:node';
 import express from 'express';
+// Dependency-free .xlsx writer, shared with server.js — see that file for why
+// this isn't a library. Imported as a default (CommonJS) export so the same
+// module works unchanged in both the Worker bundle and plain Node.
+import xlsxExport from './xlsx-export.js';
 
 const app = express();
 
@@ -163,12 +167,14 @@ const FIND_BY_ID_SQL = 'SELECT * FROM books WHERE id = ?';
 const DELETE_BOOK_SQL = 'DELETE FROM books WHERE id = ?';
 const CHECKOUT_SQL = `
   UPDATE books
-  SET status = 'checked_out', borrower = ?, checked_out_at = datetime('now'), due_at = ?
+  SET status = 'checked_out', borrower = ?, checked_out_at = datetime('now'),
+      due_at = ?, due_time = ?, checkout_kind = ?
   WHERE id = ? AND status = 'available'
 `;
 const CHECKIN_SQL = `
   UPDATE books
-  SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL
+  SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL,
+      due_time = NULL, checkout_kind = NULL
   WHERE id = ? AND status = 'checked_out'
 `;
 const SET_READING_STATUS_SQL = 'UPDATE books SET reading_status = ?, reading_started_at = ? WHERE id = ?';
@@ -189,8 +195,8 @@ const DELETE_SESSION_SQL = 'DELETE FROM reading_sessions WHERE id = ?';
 
 // Checkout / borrower history
 const INSERT_CHECKOUT_HISTORY_SQL = `
-  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating)
-  VALUES (?, ?, ?, ?, ?, ?)
+  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `;
 const OPEN_CHECKOUT_HISTORY_FOR_BOOK_SQL = `
   SELECT * FROM checkout_history WHERE book_id = ? AND returned_at IS NULL ORDER BY checked_out_at DESC LIMIT 1
@@ -652,6 +658,35 @@ app.post('/api/books', async (req, res) => {
   res.status(201).json({ book: saved, duplicate: false });
 });
 
+// Export a library (or every library at once) as a real .xlsx workbook. The
+// spreadsheet is built in-process — see xlsx-export.js — so this adds no
+// dependency to the Worker bundle.
+app.get('/api/export.xlsx', async (req, res) => {
+  const { buildXlsx, EXPORT_HEADERS, exportRow } = xlsxExport;
+  const library = await cleanLibrary(req.query.library);
+
+  const libs = await dbAll(LIST_LIBRARIES_SQL);
+  const nameBySlug = new Map(libs.map((l) => [l.slug, l.name]));
+  const libraryNameFor = (slug) => nameBySlug.get(slug) || slug || '';
+
+  const books = await listBooks({ library });
+  const label = library === 'all' ? 'All libraries' : libraryNameFor(library);
+
+  const bytes = buildXlsx({
+    sheetName: label,
+    headers: EXPORT_HEADERS,
+    rows: books.map((b) => exportRow(b, libraryNameFor)),
+  });
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  const fileName = `my-shelves-${(library === 'all' ? 'all-libraries' : library)}-${stamp}.xlsx`;
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(Buffer.from(bytes));
+});
+
 app.get('/api/books', async (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
@@ -677,10 +712,34 @@ app.post('/api/books/:id/checkout', async (req, res) => {
   }
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
-  const dueAt = (req.body.due_at || '').trim() || null;
 
-  await dbRun(CHECKOUT_SQL, borrower, dueAt, req.params.id);
-  await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, new Date().toISOString(), null, null, null);
+  // Two kinds of loan: an open-ended 'standard' one with an optional due
+  // date, and a 'temporary' one for a book being used for the day, which is
+  // always due back today at a specific clock time.
+  const kind = req.body.kind === 'temporary' ? 'temporary' : 'standard';
+  let dueAt = (req.body.due_at || '').trim() || null;
+  let dueTime = null;
+
+  if (kind === 'temporary') {
+    dueTime = (req.body.due_time || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(dueTime)) {
+      return res.status(400).json({ error: 'A return time (HH:MM) is required for a temporary checkout.' });
+    }
+    dueAt = todayStr(); // temporary loans are always due back the same day
+  }
+
+  await dbRun(CHECKOUT_SQL, borrower, dueAt, dueTime, kind, req.params.id);
+  await dbRun(
+    INSERT_CHECKOUT_HISTORY_SQL,
+    req.params.id,
+    borrower,
+    new Date().toISOString(),
+    null,
+    null,
+    null,
+    kind,
+    dueTime
+  );
   res.json({ book: await getBookOrNull(req.params.id) });
 });
 
@@ -721,7 +780,18 @@ app.post('/api/books/:id/checkout-history', async (req, res) => {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
 
-  await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
+  // A manually logged past borrow is always a long-term one.
+  await dbRun(
+    INSERT_CHECKOUT_HISTORY_SQL,
+    req.params.id,
+    borrower,
+    checkedOutAt,
+    returnedAt,
+    notes,
+    rating,
+    'standard',
+    null
+  );
   res.status(201).json({ book: await getBookOrNull(req.params.id) });
 });
 
@@ -1275,6 +1345,7 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   }
   let sql = `
     SELECT ch.id, ch.borrower, ch.checked_out_at, ch.returned_at, ch.notes, ch.rating,
+           ch.checkout_kind, ch.due_time,
            b.id AS book_id, b.title, b.authors
     FROM checkout_history ch
     JOIN books b ON b.id = ch.book_id
@@ -1286,6 +1357,14 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   const totalCheckouts = entries.length;
   const distinctBorrowers = new Set(entries.map((e) => e.borrower.toLowerCase())).size;
   const currentlyOut = entries.filter((e) => !e.returned_at).length;
+
+  // Temporary (same-day) loans are counted separately from long-term ones —
+  // a book used in the room for an afternoon says something quite different
+  // about a collection than one lent out for a month. Rows predating the
+  // feature have no kind recorded and are long-term by definition.
+  const temporaryCheckouts = entries.filter((e) => e.checkout_kind === 'temporary').length;
+  const standardCheckouts = totalCheckouts - temporaryCheckouts;
+  const temporaryOut = entries.filter((e) => !e.returned_at && e.checkout_kind === 'temporary').length;
 
   const borrowerMap = new Map();
   for (const e of entries) {
@@ -1321,7 +1400,8 @@ async function buildCheckoutStats({ from, to, library } = {}) {
 
   return {
     range: { from: from || null, to: to || null },
-    totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length },
+    totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length,
+              temporaryCheckouts, standardCheckouts, temporaryOut },
     topBorrowers,
     topBorrowersDropped,
     mostBorrowedBooks,

@@ -7,6 +7,9 @@ const checkedOutListEl = document.getElementById('checked-out-list');
 const availableListEl = document.getElementById('available-list');
 const checkoutSearchEl = document.getElementById('checkout-search');
 const librarySelectRowEl = document.getElementById('library-select-row');
+const overdueSectionEl = document.getElementById('overdue-section');
+const overdueListEl = document.getElementById('overdue-list');
+const overdueCountEl = document.getElementById('overdue-count');
 const libraryPickerEl = document.getElementById('checkout-library-picker');
 const libraryGalleryEl = document.getElementById('checkout-library-gallery');
 const checkoutMainEl = document.getElementById('checkout-main');
@@ -198,17 +201,54 @@ initBarcodeScanner({
 // ============================================================
 // Checked-out / available lists
 // ============================================================
+function isTemporary(book) {
+  return book.checkout_kind === 'temporary';
+}
+
+// A long-term loan is overdue once its due DATE has passed. A temporary
+// (today-only) loan is due at a specific clock time, so it goes overdue
+// during the day — compare against the time, not the end of the day.
 function isOverdue(book) {
   if (!book.due_at) return false;
-  const due = new Date(`${book.due_at}T23:59:59`);
+  const stamp = isTemporary(book) && book.due_time
+    ? `${book.due_at}T${book.due_time}:00`
+    : `${book.due_at}T23:59:59`;
+  const due = new Date(stamp);
   return !Number.isNaN(due.getTime()) && due < new Date();
+}
+
+// "14:30" -> "2:30 PM" (kept local to the browser, which is where the person
+// reading it actually is).
+function formatTime(hhmm) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function dueDescription(book) {
+  if (!book.due_at) return 'no due date';
+  if (isTemporary(book)) {
+    return book.due_at === todayIso()
+      ? `due back today at ${formatTime(book.due_time)}`
+      : `was due ${escapeHtml(book.due_at)} at ${formatTime(book.due_time)}`;
+  }
+  return `due ${escapeHtml(book.due_at)}`;
+}
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function checkedOutItem(book) {
   const overdue = isOverdue(book);
-  const dueText = book.due_at
-    ? `due ${escapeHtml(book.due_at)}${overdue ? ' <span class="badge-overdue">Overdue</span>' : ''}`
-    : 'no due date';
+  const temp = isTemporary(book);
+  const kindBadge = temp
+    ? '<span class="badge-temp">⏱ Today only</span>'
+    : '<span class="badge-standard">Long-term</span>';
 
   return `
     <div class="checkout-item${overdue ? ' overdue' : ''}" data-id="${book.id}">
@@ -216,9 +256,32 @@ function checkedOutItem(book) {
       <div class="meta">
         <div class="title">${escapeHtml(book.title || 'Untitled')}</div>
         <div class="authors">${escapeHtml(book.authors || '')}</div>
-        <div class="borrower-line">Checked out to ${escapeHtml(book.borrower || 'someone')} — ${dueText}</div>
+        <div class="borrower-line">
+          ${kindBadge}
+          Checked out to ${escapeHtml(book.borrower || 'someone')} — ${dueDescription(book)}
+          ${overdue ? '<span class="badge-overdue">Overdue</span>' : ''}
+        </div>
       </div>
-      <button class="return-btn" data-id="${book.id}" type="button">↩ Return</button>
+      <button class="return-btn" data-id="${book.id}" type="button">↩ Mark returned</button>
+    </div>
+  `;
+}
+
+// The dedicated overdue list at the top of the tab: cover, title, who has it,
+// and a way to clear it — deliberately louder than the normal list.
+function overdueItem(book) {
+  return `
+    <div class="checkout-item overdue" data-id="${book.id}">
+      <div class="thumb" ${coverStyleAttr(book)}></div>
+      <div class="meta">
+        <div class="title">${escapeHtml(book.title || 'Untitled')}</div>
+        <div class="overdue-borrower">${escapeHtml(book.borrower || 'someone')}</div>
+        <div class="borrower-line">
+          ${isTemporary(book) ? '<span class="badge-temp">⏱ Today only</span>' : '<span class="badge-standard">Long-term</span>'}
+          ${dueDescription(book)}
+        </div>
+      </div>
+      <button class="return-btn" data-id="${book.id}" type="button">↩ Mark returned</button>
     </div>
   `;
 }
@@ -233,7 +296,11 @@ function availableItem(book) {
       </div>
       <form class="checkout-form" data-id="${book.id}">
         <input name="borrower" placeholder="Borrower name" autocomplete="off" required />
-        <input name="due_at" type="date" />
+        <label class="temp-toggle" title="A book being used just for today, due back at a set time">
+          <input type="checkbox" name="temporary" /> Today only
+        </label>
+        <input name="due_at" type="date" title="Due date" />
+        <input name="due_time" type="time" class="due-time-input" value="17:00" title="Due back at" hidden />
         <button type="submit" class="primary">Check Out</button>
       </form>
     </div>
@@ -253,6 +320,14 @@ function renderCheckoutLists() {
       (b.isbn || '').toLowerCase().includes(q)
     );
   });
+
+  // Overdue books get their own section above everything else.
+  const overdue = checkedOut.filter(isOverdue);
+  overdueSectionEl.hidden = overdue.length === 0;
+  overdueCountEl.textContent = overdue.length
+    ? `${overdue.length} book${overdue.length === 1 ? '' : 's'} past due`
+    : '';
+  overdueListEl.innerHTML = overdue.map(overdueItem).join('');
 
   checkedOutListEl.innerHTML = checkedOut.length
     ? checkedOut.map(checkedOutItem).join('')
@@ -281,7 +356,7 @@ async function loadCheckoutTab() {
 
 // Clicking anywhere on a list item (other than the Return button, or the
 // check-out form's own inputs/button) opens the book's detail popup.
-checkedOutListEl.addEventListener('click', async (e) => {
+async function handleCheckedOutListClick(e) {
   const btn = e.target.closest('.return-btn');
   if (btn) {
     btn.disabled = true;
@@ -307,7 +382,13 @@ checkedOutListEl.addEventListener('click', async (e) => {
     const book = checkoutBooksById[Number(item.dataset.id)];
     if (book) bookModal.open(book);
   }
-});
+}
+
+// Both the overdue section and the main checked-out list show the same rows
+// with the same "Mark returned" button, so they share one handler — returning
+// from either place clears the book from both lists.
+checkedOutListEl.addEventListener('click', handleCheckedOutListClick);
+overdueListEl.addEventListener('click', handleCheckedOutListClick);
 
 availableListEl.addEventListener('submit', async (e) => {
   const form = e.target.closest('.checkout-form');
@@ -316,6 +397,16 @@ availableListEl.addEventListener('submit', async (e) => {
 
   const fd = new FormData(form);
   const payload = Object.fromEntries(fd.entries());
+  // A ticked "Today only" box turns this into a temporary loan: the server
+  // pins the due date to today and requires the return time.
+  if (payload.temporary) {
+    payload.kind = 'temporary';
+    delete payload.due_at;
+  } else {
+    payload.kind = 'standard';
+    delete payload.due_time;
+  }
+  delete payload.temporary;
   const submitBtn = form.querySelector('button');
   submitBtn.disabled = true;
 
@@ -348,6 +439,20 @@ availableListEl.addEventListener('click', (e) => {
     const book = checkoutBooksById[Number(item.dataset.id)];
     if (book) bookModal.open(book);
   }
+});
+
+// Ticking "Today only" swaps the due-date picker for a return-time picker,
+// since a temporary loan is always due back the same day.
+availableListEl.addEventListener('change', (e) => {
+  const box = e.target.closest('input[name="temporary"]');
+  if (!box) return;
+  const form = box.closest('.checkout-form');
+  const dateInput = form.querySelector('input[name="due_at"]');
+  const timeInput = form.querySelector('input[name="due_time"]');
+  dateInput.hidden = box.checked;
+  timeInput.hidden = !box.checked;
+  form.classList.toggle('is-temporary', box.checked);
+  form.querySelector('button[type="submit"]').textContent = box.checked ? 'Check out for today' : 'Check Out';
 });
 
 checkoutSearchEl.addEventListener('input', renderCheckoutLists);
@@ -516,6 +621,9 @@ function renderCheckoutStats(data) {
     statTile(data.totals.totalCheckouts, 'Total checkouts'),
     statTile(data.totals.distinctBorrowers, 'Different borrowers'),
     statTile(data.totals.currentlyOut, 'Currently out'),
+    // Temporary (same-day) loans tracked distinctly from long-term ones.
+    statTile(data.totals.standardCheckouts ?? data.totals.totalCheckouts, 'Long-term loans'),
+    statTile(data.totals.temporaryCheckouts ?? 0, 'Today-only loans'),
     statTile(data.totals.avgRating ? data.totals.avgRating.toFixed(1) + ' ★' : '—', `Avg rating (${data.totals.ratedCount} rated)`),
   ].join('');
 

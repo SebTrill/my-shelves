@@ -128,3 +128,162 @@ recentlyAddedGrid.addEventListener('click', handleGridClick);
   renderLibraryFilters();
   await loadDashboard();
 })();
+
+// ============================================================
+// FIND A BOOK — scan/type an ISBN to check whether it's already on one of
+// your shelves. If it is, jump straight to it in its library (with its
+// details open). If it isn't, offer to add it and ask which library.
+// ============================================================
+(function initFindABook() {
+  const statusEl = document.getElementById('find-status');
+  const hardwareInput = document.getElementById('find-hardware-input');
+  const addModal = document.getElementById('find-add-modal');
+  const addLibrariesEl = document.getElementById('find-add-libraries');
+  const addStatusEl = document.getElementById('find-add-status');
+
+  let pendingBook = null; // { isbn, meta } awaiting a library choice
+
+  function showFindStatus(message, type = 'pending') {
+    statusEl.textContent = message;
+    statusEl.className = type;
+  }
+
+  function showAddStatus(message, type = 'pending') {
+    addStatusEl.textContent = message;
+    addStatusEl.className = type;
+  }
+
+  function closeAddModal() {
+    addModal.classList.remove('active');
+    pendingBook = null;
+    showAddStatus('', 'pending');
+  }
+
+  document.getElementById('find-add-close').addEventListener('click', closeAddModal);
+  document.getElementById('find-add-cancel').addEventListener('click', closeAddModal);
+  addModal.addEventListener('click', (e) => {
+    if (e.target === addModal) closeAddModal();
+  });
+
+  // Offer the book we found in the lookup APIs, with a library to file it in.
+  function openAddModal(isbn, meta) {
+    pendingBook = { isbn, meta };
+
+    const coverEl = document.getElementById('find-add-cover');
+    coverEl.style.backgroundImage = meta.cover_url ? `url('${meta.cover_url}')` : 'none';
+    coverEl.textContent = meta.cover_url ? '' : meta.title || 'No cover';
+    document.getElementById('find-add-title').textContent = meta.title || 'Untitled';
+    document.getElementById('find-add-authors').textContent = meta.authors || 'Unknown author';
+    document.getElementById('find-add-isbn').textContent = `ISBN ${isbn}`;
+
+    addLibrariesEl.innerHTML = librariesCache.length
+      ? librariesCache
+          .map(
+            (lib) => `
+        <button class="find-add-library-btn" data-lib="${lib.slug}" type="button">
+          <span class="find-add-library-icon">${lib.icon}</span>
+          <span class="find-add-library-name">${escapeHtml(lib.name)}</span>
+        </button>`
+          )
+          .join('')
+      : '<p class="hint">You have no libraries yet — <a href="/libraries">create one first</a>.</p>';
+
+    showAddStatus('', 'pending');
+    addModal.classList.add('active');
+  }
+
+  // Commit the pending book into the chosen library, then go straight there
+  // with its details open.
+  addLibrariesEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.find-add-library-btn[data-lib]');
+    if (!btn || !pendingBook) return;
+
+    const library = btn.dataset.lib;
+    addLibrariesEl.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    showAddStatus('Adding…', 'pending');
+
+    try {
+      const res = await fetch('/api/scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isbn: pendingBook.isbn, library }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showAddStatus(data.error || 'Could not add that book.', 'err');
+        addLibrariesEl.querySelectorAll('button').forEach((b) => (b.disabled = false));
+        return;
+      }
+      // Land on the book we just added, in the library it went into.
+      location.href = `/library/${encodeURIComponent(library)}?book=${data.book.id}`;
+    } catch (err) {
+      showAddStatus('Network error — is the server running?', 'err');
+      addLibrariesEl.querySelectorAll('button').forEach((b) => (b.disabled = false));
+      console.error(err);
+    }
+  });
+
+  async function findIsbn(rawIsbn) {
+    const isbn = (rawIsbn || '').trim();
+    if (!isbn) return;
+
+    showFindStatus(`Checking your shelves for ${isbn}…`, 'pending');
+
+    try {
+      // 1. Do we already own it? `library=all` searches every library.
+      const owned = await fetch(`/api/books/by-isbn/${encodeURIComponent(isbn)}?library=all`);
+      if (owned.ok) {
+        const { book } = await owned.json();
+        const libLabel = (librariesCache.find((l) => l.slug === book.library) || {}).name || book.library;
+        showFindStatus(`Found "${book.title}" in ${libLabel} — opening…`, 'ok');
+        showToast(`"${book.title}" is already in your ${libLabel} library.`, 'ok', { duration: 4000 });
+        location.href = `/library/${encodeURIComponent(book.library)}?book=${book.id}`;
+        return;
+      }
+
+      // 2. Not owned — does the book exist at all?
+      showFindStatus(`Not on your shelves. Looking "${isbn}" up…`, 'pending');
+      const lookup = await fetch('/api/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isbn }),
+      });
+      const data = await lookup.json();
+
+      if (lookup.status === 404) {
+        showFindStatus(`No book found for ISBN ${isbn}.`, 'err');
+        showToast(
+          `We couldn't find any book with ISBN ${isbn}, and it isn't on your shelves either.`,
+          'err',
+          { title: "That book doesn't exist in our lookup", duration: 9000 }
+        );
+        return;
+      }
+      if (!lookup.ok) {
+        showFindStatus(data.error || 'Something went wrong.', 'err');
+        return;
+      }
+      if (data.duplicate) {
+        // Raced with another tab — we do own it after all.
+        location.href = `/library/${encodeURIComponent(data.book.library)}?book=${data.book.id}`;
+        return;
+      }
+
+      showFindStatus(`"${data.meta.title}" isn't on your shelves yet.`, 'pending');
+      openAddModal(isbn, data.meta);
+    } catch (err) {
+      showFindStatus('Network error — is the server running?', 'err');
+      console.error(err);
+    }
+  }
+
+  initBarcodeScanner({
+    hardwareInput,
+    cameraToggle: document.getElementById('find-camera-toggle'),
+    cameraWrap: document.getElementById('find-camera-wrap'),
+    readerId: 'find-reader',
+    onDecode: findIsbn,
+    onStatus: showFindStatus,
+    focusOnLoad: false,
+  });
+})();

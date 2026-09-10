@@ -10,6 +10,46 @@ function coverStyleAttr(book) {
   return book.cover_url ? `style="background-image:url('${book.cover_url}')"` : '';
 }
 
+// ---------- Popup notifications ----------
+// A floating toast, used for things the user needs to actually notice —
+// chiefly "that barcode doesn't match any book we can find", which is easy to
+// miss as a line of inline status text when you're looking at the book in
+// your hand rather than the screen. Deliberately does not steal focus, so a
+// handheld scanner keeps typing into whatever box it was aimed at.
+function showToast(message, type = 'info', { title = '', duration = 6000 } = {}) {
+  let host = document.getElementById('toast-host');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'toast-host';
+    host.className = 'toast-host';
+    document.body.appendChild(host);
+  }
+
+  const icons = { err: '⚠️', ok: '✓', info: 'ℹ️' };
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `
+    <span class="toast-icon" aria-hidden="true">${icons[type] || icons.info}</span>
+    <div class="toast-text">
+      ${title ? `<div class="toast-title">${escapeHtml(title)}</div>` : ''}
+      <div class="toast-message">${escapeHtml(message)}</div>
+    </div>
+    <button class="toast-close" type="button" title="Dismiss">✕</button>
+  `;
+
+  const dismiss = () => {
+    toast.classList.add('leaving');
+    setTimeout(() => toast.remove(), 220);
+  };
+  toast.querySelector('.toast-close').addEventListener('click', dismiss);
+  host.appendChild(toast);
+  // Let the element land in the DOM before animating it in.
+  requestAnimationFrame(() => toast.classList.add('visible'));
+  if (duration) setTimeout(dismiss, duration);
+
+  return dismiss;
+}
+
 // ---------- Theme picker (lives in the header, next to the title, as a
 // single "Theme" button — clicking it opens a small popover of swatch
 // options. A tiny inline script in <head> already applies the saved theme

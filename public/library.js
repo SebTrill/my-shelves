@@ -230,6 +230,16 @@ shelfBarEl.addEventListener('click', async (e) => {
   loadBooks(searchEl.value);
 });
 
+// ---------- Export to Excel ----------
+// Works for a single library and for the "All libraries" view — the server
+// decides the scope from the ?library= parameter and streams back a real
+// .xlsx file, so this just needs to trigger the download.
+document.getElementById('export-xlsx-btn').addEventListener('click', () => {
+  const label = CURRENT_LIBRARY === 'all' ? 'all your libraries' : LIBRARY_LABEL(CURRENT_LIBRARY);
+  showToast(`Preparing your ${label} spreadsheet…`, 'info', { duration: 3500 });
+  window.location.href = `/api/export.xlsx?library=${encodeURIComponent(CURRENT_LIBRARY)}`;
+});
+
 // ---------- New shelf popover (shared by both tabs' "+" buttons) ----------
 function openNewShelfPopover() {
   newShelfForm.classList.add('active');
@@ -429,6 +439,16 @@ function initAddTab() {
       const data = await res.json();
 
       if (!res.ok) {
+        // 404 means neither Google Books nor Open Library recognises the
+        // barcode — worth a popup, because in a batch you're looking at the
+        // stack of books rather than at the status line.
+        if (res.status === 404) {
+          showToast(
+            `We couldn't find any book with ISBN ${isbn}. It wasn't added — you can still add it by hand from the "Add a book manually" section.`,
+            'err',
+            { title: "That book doesn't exist in our lookup", duration: 9000 }
+          );
+        }
         showAddStatus(data.error || 'Something went wrong.', 'err');
         refocusScanner();
         return;
@@ -590,14 +610,23 @@ function initAddTab() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 404) {
+          showToast(
+            `We couldn't find any book with ISBN ${isbn}. Nothing was added — you can still add it by hand from the "Add a book manually" section below.`,
+            'err',
+            { title: "That book doesn't exist in our lookup", duration: 9000 }
+          );
+        }
         showAddStatus(data.error || 'Something went wrong.', 'err');
         return;
       }
 
       if (data.duplicate) {
         showAddStatus(`Already in this library: "${data.book.title}"`, 'pending');
+        showToast(`"${data.book.title}" is already in this library.`, 'info', { duration: 5000 });
       } else {
         showAddStatus(`Added "${data.book.title}" ✓`, 'ok');
+        showToast(`Added "${data.book.title}".`, 'ok', { duration: 4000 });
         await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
       }
     } catch (err) {
@@ -1029,9 +1058,43 @@ window.__onThemeChange = function () {
 // ============================================================
 // Init
 // ============================================================
+// Arriving as /library/<slug>?book=<id> — from the Home page's "do I already
+// have this book?" search — means: open straight to that book's details.
+async function openDeepLinkedBook() {
+  const wanted = new URLSearchParams(location.search).get('book');
+  if (!wanted) return;
+
+  let book = bookById(wanted);
+  if (!book) {
+    // Not in the currently-loaded page of results (a filter or search may be
+    // narrowing them), so fetch the whole library and look again.
+    try {
+      const res = await fetch(`/api/books?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+      if (res.ok) {
+        const all = await res.json();
+        book = (Array.isArray(all) ? all : all.books || []).find((b) => String(b.id) === String(wanted));
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  if (book) {
+    bookModal.open(book);
+  } else {
+    showToast("That book isn't in this library any more.", 'err', { duration: 6000 });
+  }
+
+  // Drop the parameter so a refresh doesn't keep re-opening the modal.
+  const url = new URL(location.href);
+  url.searchParams.delete('book');
+  history.replaceState(null, '', url);
+}
+
 (async function init() {
   await fetchLibraries();
   applyLibraryChrome();
   await Promise.all([renderShelfBar(), fetchTags(CURRENT_LIBRARY), fetchGenres(CURRENT_LIBRARY), loadBooks()]);
   await activateTab(currentTab());
+  await openDeepLinkedBook();
 })();

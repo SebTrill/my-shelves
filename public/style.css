@@ -749,7 +749,8 @@ main {
   }
 }
 
-#hardware-input {
+#hardware-input,
+#find-hardware-input {
   flex: 1;
   min-width: 220px;
   padding: 12px 14px;
@@ -761,7 +762,8 @@ main {
   color: var(--ink);
 }
 
-#hardware-input:focus {
+#hardware-input:focus,
+#find-hardware-input:focus {
   outline: 2px solid var(--gold);
   outline-offset: 1px;
 }
@@ -796,14 +798,17 @@ button:disabled { opacity: 0.5; cursor: default; }
   margin-top: 8px;
 }
 
-#camera-wrap {
+#camera-wrap,
+#find-camera-wrap {
   margin-top: 14px;
   display: none;
 }
 
-#camera-wrap.active { display: block; }
+#camera-wrap.active,
+#find-camera-wrap.active { display: block; }
 
-#reader {
+#reader,
+#find-reader {
   width: 100%;
   max-width: 420px;
   border-radius: 8px;
@@ -812,16 +817,16 @@ button:disabled { opacity: 0.5; cursor: default; }
   box-shadow: 0 0 0 2px var(--gold) inset;
 }
 
-#status, #add-status {
+#status, #add-status, #find-status {
   min-height: 22px;
   margin-top: 10px;
   font-size: 0.9rem;
   font-style: italic;
 }
 
-#status.ok, #add-status.ok { color: var(--green); font-weight: 600; }
-#status.err, #add-status.err { color: var(--danger); }
-#status.pending, #add-status.pending { color: var(--muted); }
+#status.ok, #add-status.ok, #find-status.ok { color: var(--green); font-weight: 600; }
+#status.err, #add-status.err, #find-status.err { color: var(--danger); }
+#status.pending, #add-status.pending, #find-status.pending { color: var(--muted); }
 
 .library-header {
   display: flex;
@@ -1938,11 +1943,14 @@ details.manual summary {
   overflow-y: auto;
   position: relative;
   box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.5);
-  /* Two columns: cover on the left, details on the right. See the
-     `.modal-header { display: contents }` note below. */
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
+  /* Two columns: cover on the left, all the details on the right. Flex, not
+     grid — an earlier grid version had the cover span the detail rows, and
+     the row-sizing algorithm handed leftover cover height to empty trailing
+     rows, which showed up as a band of dead space under the content. With
+     two plain flex columns the modal is exactly as tall as the taller
+     column. */
+  display: flex;
+  align-items: flex-start;
 }
 
 .modal-close {
@@ -1959,25 +1967,22 @@ details.manual summary {
   z-index: 1;
 }
 
-/* ---------- Modal: two columns — big cover on the left, everything else on
-   the right.
+/* ---------- Modal: two columns — big cover on the left, everything else
+   (title, tabs, tab body) stacked on the right. ---------- */
+.modal-cover-col {
+  flex: 0 0 auto;
+  padding: 26px 4px 24px 24px;
+}
 
-   `.modal` is the grid, and `.modal-header` is set to `display: contents` so
-   its two children (the cover and the title block) become direct grid items.
-   That's what lets the cover sit in its own full-height left column without
-   restructuring the modal markup, which is duplicated across all four pages
-   that embed it (home, library, checkout, shelf). ---------- */
-.modal-header { display: contents; }
+.modal-details-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .modal-cover-wrap {
   position: relative;
-  grid-column: 1;
-  /* Span every row the right-hand column generates. An explicit span is used
-     rather than `1 / -1` because these rows are implicit, and `-1` would
-     resolve against the (empty) explicit grid and collapse to one row. */
-  grid-row: 1 / span 99;
-  align-self: start;
-  padding: 26px 4px 24px 24px;
 }
 
 .modal-cover {
@@ -2013,37 +2018,23 @@ details.manual summary {
   border: 2px solid var(--panel);
 }
 
-/* Everything that isn't the cover lives in the right-hand column. */
-.modal-header-info,
-.cover-edit-panel,
-.modal-tabs,
-.modal-body {
-  grid-column: 2;
-}
-
 /* Below the two-column breakpoint the cover and the details would each be too
-   narrow, so fall back to the original stacked layout. */
+   narrow, so stack them instead. */
 @media (max-width: 640px) {
   .modal {
     display: block;
   }
 
-  .modal-header {
+  .modal-cover-col {
     display: flex;
-    flex-direction: column;
-    align-items: center;
+    justify-content: center;
+    padding: 26px 22px 6px;
+  }
+
+  .modal-header-info {
+    padding: 14px 22px 16px;
     text-align: center;
-    gap: 14px;
-    padding: 26px 22px 18px;
-    border-bottom: 1px solid var(--line);
   }
-
-  .modal-cover-wrap {
-    padding: 0;
-    align-self: auto;
-  }
-
-  .modal-header-info { padding: 0; }
 
   .modal-cover { width: 170px; }
 
@@ -2860,4 +2851,294 @@ details.manual summary {
   font-size: 0.78rem;
   color: var(--muted);
   margin-top: 4px;
+}
+
+/* ---------- Popup toast notifications (common.js showToast) ---------- */
+.toast-host {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(430px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--muted);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.toast.visible { opacity: 1; transform: translateY(0); }
+.toast.leaving { opacity: 0; transform: translateY(-10px); }
+
+.toast-err { border-left-color: var(--danger); }
+.toast-ok { border-left-color: var(--green); }
+.toast-info { border-left-color: var(--gold); }
+
+.toast-icon { font-size: 1.05rem; line-height: 1.35; flex-shrink: 0; }
+.toast-text { flex: 1; min-width: 0; }
+
+.toast-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+
+.toast-message {
+  font-size: 0.86rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.toast-close {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 2px;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.toast-close:hover { color: var(--ink); }
+
+/* ---------- Home page: "add this book?" prompt (find-a-book flow) ---------- */
+.find-add-modal {
+  display: block;
+  max-width: 460px;
+}
+
+.find-add-body { padding: 26px 24px 22px; }
+
+.find-add-body h3 {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.2rem;
+  color: var(--accent-ink);
+  margin: 0 0 14px;
+}
+
+.find-add-book {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.find-add-cover {
+  width: 76px;
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  background: var(--cover-placeholder) center/cover no-repeat;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 0.62rem;
+  color: var(--muted);
+  padding: 5px;
+  overflow: hidden;
+}
+
+.find-add-title {
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.find-add-authors {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 0.87rem;
+  margin-top: 2px;
+}
+
+.find-add-isbn {
+  font-size: 0.76rem;
+  color: var(--muted);
+  opacity: 0.85;
+  margin-top: 4px;
+}
+
+.find-add-libraries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.find-add-library-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.88rem;
+}
+
+.find-add-library-btn:hover {
+  border-color: var(--green);
+  color: var(--accent-ink);
+}
+
+.find-add-library-icon { font-size: 1rem; }
+
+#find-add-status {
+  min-height: 20px;
+  margin-top: 10px;
+  font-size: 0.86rem;
+  font-style: italic;
+}
+
+#find-add-status.ok { color: var(--green); font-weight: 600; }
+#find-add-status.err { color: var(--danger); }
+#find-add-status.pending { color: var(--muted); }
+
+.find-add-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+/* ---------- Export to Excel button (All Books tab) ---------- */
+.library-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.export-btn {
+  font-size: 0.82rem;
+  padding: 8px 14px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.export-btn:hover {
+  border-color: var(--green);
+  color: var(--accent-ink);
+}
+
+/* ---------- Temporary checkouts & the overdue section ---------- */
+.overdue-section {
+  border: 1.5px solid color-mix(in srgb, var(--danger) 55%, transparent);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  border-radius: var(--radius);
+  padding: 14px 16px 16px;
+  margin-top: 18px;
+}
+
+.overdue-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.overdue-heading {
+  color: var(--danger);
+  margin: 0;
+}
+
+.overdue-count {
+  font-size: 0.82rem;
+  font-style: italic;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.overdue-borrower {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--danger);
+  margin-top: 2px;
+}
+
+/* An overdue row is tinted and edged in red wherever it appears. */
+.checkout-item.overdue {
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+  border-left: 4px solid var(--danger);
+}
+
+.checkout-item .badge-overdue {
+  display: inline-block;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
+
+.badge-temp,
+.badge-standard {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-right: 6px;
+  border: 1px solid transparent;
+}
+
+.badge-temp {
+  background: color-mix(in srgb, var(--gold) 26%, var(--surface));
+  border-color: var(--gold);
+  color: var(--accent-ink);
+}
+
+.badge-standard {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+
+/* "Today only" toggle inside the per-book checkout form. */
+.temp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.temp-toggle input { cursor: pointer; }
+
+.checkout-form.is-temporary .temp-toggle {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.due-time-input {
+  font-family: "Lora", Georgia, serif;
+  font-size: 0.85rem;
 }
