@@ -191,9 +191,25 @@ for (const [col, def] of Object.entries({
   genre: 'TEXT',
   fiction_type: 'TEXT',
   library: "TEXT NOT NULL DEFAULT 'personal'",
+  // Which kind of loan the book is currently out on: 'standard' (open-ended)
+  // or 'temporary' (due back today at due_time). See migrations/0002.
+  checkout_kind: 'TEXT',
+  due_time: 'TEXT',
 })) {
   if (!existingColumns.has(col)) {
     db.exec(`ALTER TABLE books ADD COLUMN ${col} ${def}`);
+  }
+}
+
+// Same distinction on the historical record, so returned loans stay
+// attributable to the right kind in the borrowing stats.
+const historyColumns = new Set(db.prepare('PRAGMA table_info(checkout_history)').all().map((c) => c.name));
+for (const [col, def] of Object.entries({
+  checkout_kind: "TEXT NOT NULL DEFAULT 'standard'",
+  due_time: 'TEXT',
+})) {
+  if (!historyColumns.has(col)) {
+    db.exec(`ALTER TABLE checkout_history ADD COLUMN ${col} ${def}`);
   }
 }
 // One-time backfill: carry the old is_read flag into the new reading_status
@@ -255,12 +271,14 @@ const findByIdStmt = db.prepare('SELECT * FROM books WHERE id = ?');
 const deleteStmt = db.prepare('DELETE FROM books WHERE id = ?');
 const checkoutStmt = db.prepare(`
   UPDATE books
-  SET status = 'checked_out', borrower = ?, checked_out_at = datetime('now'), due_at = ?
+  SET status = 'checked_out', borrower = ?, checked_out_at = datetime('now'),
+      due_at = ?, due_time = ?, checkout_kind = ?
   WHERE id = ? AND status = 'available'
 `);
 const checkinStmt = db.prepare(`
   UPDATE books
-  SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL
+  SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL,
+      due_time = NULL, checkout_kind = NULL
   WHERE id = ? AND status = 'checked_out'
 `);
 const setReadingStatusStmt = db.prepare(
@@ -286,8 +304,8 @@ const deleteSessionStmt = db.prepare('DELETE FROM reading_sessions WHERE id = ?'
 
 // Checkout / borrower history
 const insertCheckoutHistoryStmt = db.prepare(`
-  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating)
-  VALUES (?, ?, ?, ?, ?, ?)
+  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const openCheckoutHistoryForBookStmt = db.prepare(`
   SELECT * FROM checkout_history WHERE book_id = ? AND returned_at IS NULL ORDER BY checked_out_at DESC LIMIT 1
@@ -771,6 +789,34 @@ app.post('/api/books', (req, res) => {
 // Query params: library ("personal" | "school"), q (text search),
 // status ("unread" | "reading" | "read"), shelf (shelf id), tag (tag name),
 // genre (genre label).
+// Export a library (or every library at once) as a real .xlsx workbook. The
+// spreadsheet is built in-process — see xlsx-export.js — so this adds no
+// npm dependency.
+app.get('/api/export.xlsx', (req, res) => {
+  const { buildXlsx, EXPORT_HEADERS, exportRow } = require('./xlsx-export.js');
+  const library = cleanLibrary(req.query.library);
+
+  const nameBySlug = new Map(listLibrariesStmt.all().map((l) => [l.slug, l.name]));
+  const libraryNameFor = (slug) => nameBySlug.get(slug) || slug || '';
+
+  const books = listBooks({ library });
+  const label = library === 'all' ? 'All libraries' : libraryNameFor(library);
+
+  const bytes = buildXlsx({
+    sheetName: label,
+    headers: EXPORT_HEADERS,
+    rows: books.map((b) => exportRow(b, libraryNameFor)),
+  });
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  const fileName = `my-shelves-${library === 'all' ? 'all-libraries' : library}-${stamp}.xlsx`;
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(Buffer.from(bytes));
+});
+
 app.get('/api/books', (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
@@ -799,10 +845,23 @@ app.post('/api/books/:id/checkout', (req, res) => {
   }
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
-  const dueAt = (req.body.due_at || '').trim() || null;
+  // Two kinds of loan: an open-ended 'standard' one with an optional due
+  // date, and a 'temporary' one for a book being used for the day, which is
+  // always due back today at a specific clock time.
+  const kind = req.body.kind === 'temporary' ? 'temporary' : 'standard';
+  let dueAt = (req.body.due_at || '').trim() || null;
+  let dueTime = null;
 
-  checkoutStmt.run(borrower, dueAt, req.params.id);
-  insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null);
+  if (kind === 'temporary') {
+    dueTime = (req.body.due_time || '').trim();
+    if (!/^\d{2}:\d{2}$/.test(dueTime)) {
+      return res.status(400).json({ error: 'A return time (HH:MM) is required for a temporary checkout.' });
+    }
+    dueAt = todayStr(); // temporary loans are always due back the same day
+  }
+
+  checkoutStmt.run(borrower, dueAt, dueTime, kind, req.params.id);
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null, kind, dueTime);
   res.json({ book: getBookOrNull(req.params.id) });
 });
 
@@ -846,7 +905,7 @@ app.post('/api/books/:id/checkout-history', (req, res) => {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
 
-  insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating, 'standard', null);
   res.status(201).json({ book: getBookOrNull(req.params.id) });
 });
 
@@ -1461,6 +1520,7 @@ function buildCheckoutStats({ from, to, library } = {}) {
   }
   let sql = `
     SELECT ch.id, ch.borrower, ch.checked_out_at, ch.returned_at, ch.notes, ch.rating,
+           ch.checkout_kind, ch.due_time,
            b.id AS book_id, b.title, b.authors
     FROM checkout_history ch
     JOIN books b ON b.id = ch.book_id
@@ -1472,6 +1532,14 @@ function buildCheckoutStats({ from, to, library } = {}) {
   const totalCheckouts = entries.length;
   const distinctBorrowers = new Set(entries.map((e) => e.borrower.toLowerCase())).size;
   const currentlyOut = entries.filter((e) => !e.returned_at).length;
+
+  // Temporary (same-day) loans are counted separately from long-term ones —
+  // a book used in the room for an afternoon says something quite different
+  // about a collection than one lent out for a month. Rows predating the
+  // feature have no kind recorded and are long-term by definition.
+  const temporaryCheckouts = entries.filter((e) => e.checkout_kind === 'temporary').length;
+  const standardCheckouts = totalCheckouts - temporaryCheckouts;
+  const temporaryOut = entries.filter((e) => !e.returned_at && e.checkout_kind === 'temporary').length;
 
   const borrowerMap = new Map();
   for (const e of entries) {
@@ -1507,7 +1575,8 @@ function buildCheckoutStats({ from, to, library } = {}) {
 
   return {
     range: { from: from || null, to: to || null },
-    totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length },
+    totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length,
+              temporaryCheckouts, standardCheckouts, temporaryOut },
     topBorrowers,
     topBorrowersDropped,
     mostBorrowedBooks,

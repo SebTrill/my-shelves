@@ -63,6 +63,43 @@
     </div>
   </section>
 
+  <!-- ================= FIND A BOOK ================= -->
+  <!-- Scan any book to find out whether it's already in one of your
+       libraries. If it is, you're taken straight to it; if not, you're
+       offered the chance to add it and pick which library it goes in. -->
+  <section class="panel">
+    <h2><span class="card-label">Lookup</span>Do I already have this book?</h2>
+    <p class="hint">Scan a barcode, use your camera, or type an ISBN — we'll tell you whether it's already on one of your shelves.</p>
+
+    <div class="scan-card" id="find-scan-card">
+      <div class="scan-card-header">
+        <span class="scan-card-icon" aria-hidden="true">🔎</span>
+        <div>
+          <div class="scan-card-title">Search by barcode or ISBN</div>
+          <div class="scan-card-subtitle">USB/Bluetooth scanner, your device's camera, or typed by hand</div>
+        </div>
+      </div>
+
+      <div class="scan-row">
+        <input
+          id="find-hardware-input"
+          type="text"
+          inputmode="numeric"
+          placeholder="Click here, then scan (or type an ISBN and press Enter)"
+          autocomplete="off"
+        />
+        <button id="find-camera-toggle" class="primary" type="button">📷 Scan with camera</button>
+      </div>
+
+      <div id="find-camera-wrap">
+        <div id="find-reader"></div>
+        <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
+      </div>
+
+      <div id="find-status"></div>
+    </div>
+  </section>
+
   <section class="panel" id="currently-reading-panel" style="display:none;">
     <div class="collapsible-header">
       <button class="collapsible-toggle" id="currently-reading-toggle" type="button" aria-expanded="false" aria-controls="currently-reading-body">
@@ -105,16 +142,18 @@
   <div class="modal">
     <button class="modal-close" id="modal-close" type="button" title="Close">✕</button>
 
-    <div class="modal-header">
+    <div class="modal-cover-col">
       <div class="modal-cover-wrap">
         <div class="modal-cover" id="modal-cover"></div>
         <button class="modal-cover-edit-btn" id="modal-cover-edit-btn" type="button" title="Change cover">✎</button>
       </div>
+    </div>
+
+    <div class="modal-details-col">
       <div class="modal-header-info">
         <h3 id="modal-title"></h3>
         <p id="modal-authors" class="modal-authors"></p>
       </div>
-    </div>
 
     <div class="cover-edit-panel" id="modal-cover-edit-panel">
       <div class="cover-edit-row">
@@ -204,10 +243,37 @@
       </div>
 
       <div id="modal-status" class="modal-status"></div>
+      </div>
     </div>
   </div>
 </div>
 
+<!-- Prompt shown when a scanned book isn't in any of your libraries yet but
+     does exist in the lookup APIs: offers to add it, and asks where. -->
+<div id="find-add-modal" class="modal-overlay">
+  <div class="modal find-add-modal">
+    <button class="modal-close" id="find-add-close" type="button" title="Close">✕</button>
+    <div class="find-add-body">
+      <h3>Not in your collection yet</h3>
+      <div class="find-add-book">
+        <div class="find-add-cover" id="find-add-cover"></div>
+        <div class="find-add-meta">
+          <div class="find-add-title" id="find-add-title"></div>
+          <div class="find-add-authors" id="find-add-authors"></div>
+          <div class="find-add-isbn" id="find-add-isbn"></div>
+        </div>
+      </div>
+      <p class="hint">Would you like to add it? Choose which library it should go into.</p>
+      <div class="find-add-libraries" id="find-add-libraries"></div>
+      <div id="find-add-status"></div>
+      <div class="find-add-actions">
+        <button class="ghost-btn" id="find-add-cancel" type="button">No thanks</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor-html5-qrcode.min.js"></script>
 <script src="/common.js"></script>
 <script src="/book-ui.js"></script>
 <script src="/home.js"></script>

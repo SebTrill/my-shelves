@@ -79,7 +79,12 @@
         </select>
       </div>
 
-      <div class="count" id="count"></div>
+      <div class="library-count-row">
+        <div class="count" id="count"></div>
+        <button id="export-xlsx-btn" class="ghost-btn export-btn" type="button" title="Download this library as an Excel spreadsheet">
+          ⬇ Export to Excel
+        </button>
+      </div>
       <div id="grid" class="grid"></div>
     </div>
 
@@ -289,16 +294,18 @@
   <div class="modal">
     <button class="modal-close" id="modal-close" type="button" title="Close">✕</button>
 
-    <div class="modal-header">
+    <div class="modal-cover-col">
       <div class="modal-cover-wrap">
         <div class="modal-cover" id="modal-cover"></div>
         <button class="modal-cover-edit-btn" id="modal-cover-edit-btn" type="button" title="Change cover">✎</button>
       </div>
+    </div>
+
+    <div class="modal-details-col">
       <div class="modal-header-info">
         <h3 id="modal-title"></h3>
         <p id="modal-authors" class="modal-authors"></p>
       </div>
-    </div>
 
     <div class="cover-edit-panel" id="modal-cover-edit-panel">
       <div class="cover-edit-row">
@@ -388,6 +395,7 @@
       </div>
 
       <div id="modal-status" class="modal-status"></div>
+      </div>
     </div>
   </div>
 </div>
