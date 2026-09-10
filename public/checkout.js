@@ -7,8 +7,15 @@ const checkedOutListEl = document.getElementById('checked-out-list');
 const availableListEl = document.getElementById('available-list');
 const checkoutSearchEl = document.getElementById('checkout-search');
 const librarySelectRowEl = document.getElementById('library-select-row');
+const libraryPickerEl = document.getElementById('checkout-library-picker');
+const libraryGalleryEl = document.getElementById('checkout-library-gallery');
+const checkoutMainEl = document.getElementById('checkout-main');
 
-let CURRENT_LIBRARY = new URLSearchParams(location.search).get('lib') || 'personal';
+// Starts as whatever the URL asks for, and stays null until we've confirmed
+// that library actually exists. Nothing on this page renders against a
+// guessed default — if we can't resolve a real library, the chooser is shown
+// instead (see init below).
+let CURRENT_LIBRARY = new URLSearchParams(location.search).get('lib') || null;
 let checkoutBooksCache = [];
 let checkoutBooksById = {};
 
@@ -23,27 +30,99 @@ function showCheckoutStatus(message, type = 'pending') {
 // never has to guess which library's copy of an ISBN you mean).
 // ============================================================
 function renderLibrarySelectRow() {
-  librarySelectRowEl.innerHTML = librariesCache
-    .map(
-      (lib) => `
+  librarySelectRowEl.innerHTML =
+    librariesCache
+      .map(
+        (lib) => `
         <button class="library-select-chip${CURRENT_LIBRARY === lib.slug ? ' active' : ''}" data-lib="${lib.slug}" type="button">
           ${lib.icon} ${escapeHtml(lib.name)}
+        </button>
+      `
+      )
+      .join('') +
+    // Way back to the full chooser screen — useful when there are more
+    // libraries than comfortably fit as chips.
+    `<button class="library-select-chip change-library" id="checkout-change-library" type="button">↔ Change</button>`;
+}
+
+// ============================================================
+// Library chooser screen — the first thing shown when the page can't be sure
+// which library to use, instead of silently defaulting to one that may not
+// exist.
+// ============================================================
+function renderLibraryPicker() {
+  if (!librariesCache.length) {
+    libraryGalleryEl.innerHTML = `
+      <div class="empty checkout-picker-empty">
+        You don't have any libraries yet — <a href="/libraries">create one first</a>,
+        then come back here to lend books out of it.
+      </div>
+    `;
+    return;
+  }
+
+  libraryGalleryEl.innerHTML = librariesCache
+    .map(
+      (lib) => `
+        <button class="library-gallery-card" data-lib="${lib.slug}" type="button">
+          <span class="library-gallery-icon">${lib.icon}</span>
+          <span class="library-gallery-name">${escapeHtml(lib.name)}</span>
+          <span class="library-gallery-count">${lib.book_count} book${lib.book_count === 1 ? '' : 's'}</span>
         </button>
       `
     )
     .join('');
 }
 
+function showLibraryPicker() {
+  CURRENT_LIBRARY = null;
+  const url = new URL(location.href);
+  url.searchParams.delete('lib');
+  history.replaceState(null, '', url);
+
+  renderLibraryPicker();
+  libraryPickerEl.hidden = false;
+  checkoutMainEl.hidden = true;
+}
+
+// Commit to a library and show the actual check-out UI for it.
+async function enterLibrary(slug, { push = true } = {}) {
+  CURRENT_LIBRARY = slug;
+
+  if (push) {
+    const url = new URL(location.href);
+    url.searchParams.set('lib', slug);
+    history.pushState(null, '', url);
+  }
+
+  libraryPickerEl.hidden = true;
+  checkoutMainEl.hidden = false;
+
+  renderLibrarySelectRow();
+
+  // The scan box was hidden while the chooser was up, so focus it now that
+  // it's visible — a handheld scanner types into whatever has focus.
+  const scanInput = document.getElementById('hardware-input');
+  if (scanInput && currentSubTab() !== 'stats') scanInput.focus();
+
+  await loadCheckoutTab();
+  if (currentSubTab() === 'stats') loadCheckoutStats();
+}
+
+libraryGalleryEl.addEventListener('click', (e) => {
+  const card = e.target.closest('.library-gallery-card[data-lib]');
+  if (!card) return;
+  enterLibrary(card.dataset.lib);
+});
+
 librarySelectRowEl.addEventListener('click', (e) => {
+  if (e.target.closest('#checkout-change-library')) {
+    showLibraryPicker();
+    return;
+  }
   const chip = e.target.closest('.library-select-chip[data-lib]');
   if (!chip || chip.dataset.lib === CURRENT_LIBRARY) return;
-  CURRENT_LIBRARY = chip.dataset.lib;
-  const url = new URL(location.href);
-  url.searchParams.set('lib', CURRENT_LIBRARY);
-  history.pushState(null, '', url);
-  renderLibrarySelectRow();
-  loadCheckoutTab();
-  if (currentSubTab() === 'stats') loadCheckoutStats();
+  enterLibrary(chip.dataset.lib);
 });
 
 // ============================================================
@@ -185,6 +264,9 @@ function renderCheckoutLists() {
 }
 
 async function loadCheckoutTab() {
+  // Nothing to load until a real library has been chosen — the chooser
+  // screen is on-screen in that case.
+  if (!CURRENT_LIBRARY) return;
   try {
     const res = await fetch(`/api/books?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
     checkoutBooksCache = await res.json();
@@ -412,6 +494,7 @@ const checkoutStatsChartsEl = document.getElementById('checkout-stats-charts');
 let lastCheckoutStats = null;
 
 async function loadCheckoutStats() {
+  if (!CURRENT_LIBRARY) return;
   const params = new URLSearchParams();
   if (checkoutStatsFromEl.value) params.set('from', checkoutStatsFromEl.value);
   if (checkoutStatsToEl.value) params.set('to', checkoutStatsToEl.value);
@@ -474,10 +557,24 @@ window.__onThemeChange = function () {
 // ============================================================
 (async function init() {
   await fetchLibraries();
-  if (!librariesCache.some((l) => l.slug === CURRENT_LIBRARY)) {
-    CURRENT_LIBRARY = librariesCache.length ? librariesCache[0].slug : 'personal';
-  }
-  renderLibrarySelectRow();
-  await loadCheckoutTab();
   activateCheckoutHub(currentSubTab());
+
+  // Only trust the ?lib= value if that library still exists — it may have
+  // been renamed or deleted since the link was bookmarked.
+  const requested = CURRENT_LIBRARY;
+  const isReal = requested && librariesCache.some((l) => l.slug === requested);
+
+  if (isReal) {
+    await enterLibrary(requested, { push: false });
+    return;
+  }
+
+  // With exactly one library there's nothing to choose between, so go
+  // straight in rather than making the user click through a one-card screen.
+  if (librariesCache.length === 1) {
+    await enterLibrary(librariesCache[0].slug, { push: false });
+    return;
+  }
+
+  showLibraryPicker();
 })();

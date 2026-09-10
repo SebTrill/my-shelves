@@ -347,6 +347,7 @@ function initAddTab() {
   const traySubtitle = document.getElementById('batch-tray-subtitle');
   const trayStatus = document.getElementById('batch-tray-status');
   const trayCollapse = document.getElementById('batch-tray-collapse');
+  const trayClose = document.getElementById('batch-tray-close');
   const addAllBtn = document.getElementById('batch-add-all');
   const clearBtn = document.getElementById('batch-clear');
 
@@ -489,6 +490,33 @@ function initAddTab() {
     }
   }
 
+  // Nothing staged is ever thrown away without asking first — losing a stack
+  // of scans to a stray click is the one un-undoable thing here.
+  function confirmDiscard(action) {
+    if (!batch.length) return true;
+    return confirm(
+      `You still have ${batch.length} book${batch.length === 1 ? '' : 's'} staged in this batch that ` +
+        `${batch.length === 1 ? "hasn't" : "haven't"} been added to your library yet.\n\n${action}`
+    );
+  }
+
+  function discardBatch() {
+    batch = [];
+    showTrayStatus('', 'pending');
+    renderBatchTray();
+  }
+
+  function setScanMode(mode) {
+    scanMode = mode;
+    modeSwitch
+      .querySelectorAll('.seg-btn[data-mode]')
+      .forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+    modeHint.textContent =
+      mode === 'batch'
+        ? 'Scan a whole stack — each book is staged in a list, then "Add all" saves them together.'
+        : 'Each scan is looked up and added to your library right away.';
+  }
+
   trayList.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-remove]');
     if (!btn || committing) return;
@@ -499,11 +527,22 @@ function initAddTab() {
 
   addAllBtn.addEventListener('click', commitBatch);
 
+  // "Clear" empties the staged list but stays in batch mode, ready for the
+  // next stack. "✕" leaves batch mode altogether.
   clearBtn.addEventListener('click', () => {
     if (committing) return;
-    batch = [];
-    showTrayStatus('', 'pending');
+    if (!confirmDiscard('Clear the list and start this batch over?')) return;
+    discardBatch();
+    refocusScanner();
+  });
+
+  trayClose.addEventListener('click', () => {
+    if (committing) return;
+    if (!confirmDiscard('Close the batch and discard them?')) return;
+    discardBatch();
+    setScanMode('single');
     renderBatchTray();
+    showAddStatus('', 'pending');
     refocusScanner();
   });
 
@@ -516,24 +555,16 @@ function initAddTab() {
   // ---------- Single vs batch mode ----------
   modeSwitch.addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn[data-mode]');
-    if (!btn || btn.dataset.mode === scanMode) return;
+    if (!btn || btn.dataset.mode === scanMode || committing) return;
 
-    // Don't silently throw away a batch the user is part-way through.
-    if (scanMode === 'batch' && batch.length && !confirm(`Discard the ${batch.length} book(s) staged in this batch?`)) {
+    // Switching back to one-at-a-time closes the tray, so check first.
+    if (scanMode === 'batch' && !confirmDiscard('Switching to one at a time will discard them. Continue?')) {
       return;
     }
 
-    scanMode = btn.dataset.mode;
-    modeSwitch.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
-
-    batch = [];
-    showTrayStatus('', 'pending');
+    discardBatch();
+    setScanMode(btn.dataset.mode);
     renderBatchTray();
-
-    modeHint.textContent =
-      scanMode === 'batch'
-        ? 'Scan a whole stack — each book is staged in a list, then "Add all" saves them together.'
-        : 'Each scan is looked up and added to your library right away.';
     showAddStatus('', 'pending');
     refocusScanner();
   });
