@@ -94,27 +94,37 @@
     <div class="hub-tab-panel" id="panel-add" data-tab="add">
       <p class="hint" id="add-context-hint">Adding to this library — scan a barcode or add one by hand below.</p>
 
-      <div class="scan-row">
-        <input
-          id="hardware-input"
-          type="text"
-          inputmode="numeric"
-          placeholder="Click here, then scan with a USB/Bluetooth scanner (or type an ISBN and press Enter)"
-          autocomplete="off"
-        />
-        <button id="camera-toggle" class="primary" type="button">📷 Scan with camera</button>
-      </div>
-      <p class="hint">
-        A handheld barcode scanner acts like a keyboard — keep the box above focused and it will
-        "type" the ISBN and press Enter for you automatically.
-      </p>
+      <div class="scan-card" id="scan-card">
+        <div class="scan-card-header">
+          <span class="scan-card-icon" aria-hidden="true">📷</span>
+          <div>
+            <div class="scan-card-title">Scan a barcode</div>
+            <div class="scan-card-subtitle">USB/Bluetooth scanner or your device's camera</div>
+          </div>
+        </div>
 
-      <div id="camera-wrap">
-        <div id="reader"></div>
-        <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
-      </div>
+        <div class="scan-row">
+          <input
+            id="hardware-input"
+            type="text"
+            inputmode="numeric"
+            placeholder="Click here, then scan with a USB/Bluetooth scanner (or type an ISBN and press Enter)"
+            autocomplete="off"
+          />
+          <button id="camera-toggle" class="primary" type="button">📷 Scan with camera</button>
+        </div>
+        <p class="hint">
+          A handheld barcode scanner acts like a keyboard — keep the box above focused and it will
+          "type" the ISBN and press Enter for you automatically.
+        </p>
 
-      <div id="add-status"></div>
+        <div id="camera-wrap">
+          <div id="reader"></div>
+          <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
+        </div>
+
+        <div id="add-status"></div>
+      </div>
 
       <details class="manual">
         <summary>Add a book manually (no barcode)</summary>

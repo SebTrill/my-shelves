@@ -54,9 +54,18 @@ async function activateTab(name) {
   tabPanels.forEach((panel) => panel.classList.toggle('active', panel.dataset.tab === name));
 
   if (name === 'shelves') await renderShelvesOverview();
-  if (name === 'add' && !addScannerInitialized) {
-    addScannerInitialized = true;
-    initAddTab();
+  if (name === 'add') {
+    if (!addScannerInitialized) {
+      addScannerInitialized = true;
+      initAddTab();
+    }
+    // Re-focus the hardware-scanner input every time this tab becomes active
+    // (not just the first time). A handheld scanner only "types" into whatever
+    // element currently has focus, so without this, switching to this tab
+    // never puts focus in the box — the user has to remember to click it
+    // manually before every scan, and a scan performed before that click is
+    // silently lost.
+    document.getElementById('hardware-input')?.focus();
   }
   if (name === 'stats' && !statsInitialized) {
     statsInitialized = true;
