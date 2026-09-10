@@ -8,13 +8,13 @@
 //
 // server.js (the plain Node/Express version) is left untouched alongside
 // this file, in case you'd rather deploy that on a regular VPS instead.
- 
+
 import { env } from 'cloudflare:workers';
 import { httpServerHandler } from 'cloudflare:node';
 import express from 'express';
- 
+
 const app = express();
- 
+
 // Hand-rolled JSON body parser, in place of express.json(). express.json()
 // pulls in body-parser -> iconv-lite, and iconv-lite's charset-conversion
 // code path doesn't run under the Workers nodejs_compat runtime (it throws
@@ -57,7 +57,7 @@ app.use((req, res, next) => {
   });
   req.on('error', (err) => next(err));
 });
- 
+
 // ---------- Tiny D1 helpers ----------
 // D1's API is async, and only supports positional `?` placeholders (no
 // @name binding like better-sqlite3 supported) — these three helpers stand
@@ -73,7 +73,7 @@ async function dbAll(sql, ...params) {
 async function dbRun(sql, ...params) {
   return env.DB.prepare(sql).bind(...params).run();
 }
- 
+
 // ---------- Pages (clean URLs for the multi-page site) ----------
 // The literal static files (style.css, common.js, the *.html files
 // themselves, images, etc.) are served automatically by the Workers assets
@@ -89,7 +89,7 @@ async function sendAsset(res, assetPath) {
   });
   res.send(Buffer.from(await assetRes.arrayBuffer()));
 }
- 
+
 app.get('/', (req, res) => res.redirect('/home'));
 app.get('/home', (req, res) => sendAsset(res, 'home.html'));
 app.get('/libraries', (req, res) => sendAsset(res, 'libraries.html'));
@@ -107,13 +107,13 @@ app.get('/personal/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.i
 app.get('/school/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.id}?lib=school`));
 app.get('/library', (req, res) => res.redirect('/libraries'));
 app.get('/stats', (req, res) => res.redirect('/libraries'));
- 
+
 // ---------- Libraries (dynamic — not just "personal"/"school") ----------
 const LIST_LIBRARIES_SQL = 'SELECT * FROM libraries ORDER BY sort_order ASC, name COLLATE NOCASE ASC';
 const FIND_LIBRARY_BY_SLUG_SQL = 'SELECT * FROM libraries WHERE slug = ?';
 const INSERT_LIBRARY_SQL = 'INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)';
 const MAX_LIBRARY_SORT_ORDER_SQL = 'SELECT MAX(sort_order) AS m FROM libraries';
- 
+
 function slugify(name) {
   return name
     .trim()
@@ -122,7 +122,7 @@ function slugify(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
 }
- 
+
 async function uniqueLibrarySlug(name) {
   const base = slugify(name) || 'library';
   let slug = base;
@@ -133,7 +133,7 @@ async function uniqueLibrarySlug(name) {
   }
   return slug;
 }
- 
+
 // Resolve any incoming "library" query/body value to a real library slug —
 // or the special 'all' value, which means "every library, unscoped". Falls
 // back to the first library (by sort order) for anything unrecognized.
@@ -143,14 +143,14 @@ async function cleanLibrary(v) {
   const libs = await dbAll(LIST_LIBRARIES_SQL);
   return libs.length ? libs[0].slug : 'personal';
 }
- 
+
 async function listLibrariesWithCounts() {
   const counts = await dbAll('SELECT library, COUNT(*) AS n FROM books GROUP BY library');
   const countMap = new Map(counts.map((c) => [c.library, c.n]));
   const libs = await dbAll(LIST_LIBRARIES_SQL);
   return libs.map((lib) => ({ ...lib, book_count: countMap.get(lib.slug) || 0 }));
 }
- 
+
 // Note: D1 only supports positional `?` placeholders, not @name binding —
 // so unlike server.js's named-parameter insert, this one takes a plain
 // ordered array of values (see the two call sites below).
@@ -186,7 +186,7 @@ const SESSIONS_FOR_BOOK_SQL = 'SELECT * FROM reading_sessions WHERE book_id = ? 
 const FIND_SESSION_SQL = 'SELECT * FROM reading_sessions WHERE id = ? AND book_id = ?';
 const UPDATE_SESSION_SQL = 'UPDATE reading_sessions SET started_at = ?, finished_at = ?, duration_days = ? WHERE id = ?';
 const DELETE_SESSION_SQL = 'DELETE FROM reading_sessions WHERE id = ?';
- 
+
 // Checkout / borrower history
 const INSERT_CHECKOUT_HISTORY_SQL = `
   INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating)
@@ -202,7 +202,7 @@ const UPDATE_CHECKOUT_HISTORY_SQL = `
   UPDATE checkout_history SET borrower = ?, checked_out_at = ?, returned_at = ?, notes = ?, rating = ? WHERE id = ?
 `;
 const DELETE_CHECKOUT_HISTORY_SQL = 'DELETE FROM checkout_history WHERE id = ?';
- 
+
 // Shelves
 const LIST_SHELVES_SQL = `
   SELECT s.*, COUNT(bs.book_id) AS book_count
@@ -224,7 +224,7 @@ const SHELVES_FOR_BOOK_SQL = `
   WHERE bs.book_id = ?
   ORDER BY s.name COLLATE NOCASE
 `;
- 
+
 // Tags
 const LIST_TAGS_SQL = `
   SELECT t.*, COUNT(bt.book_id) AS book_count
@@ -244,7 +244,7 @@ const TAGS_FOR_BOOK_SQL = `
   WHERE bt.book_id = ?
   ORDER BY t.name COLLATE NOCASE
 `;
- 
+
 // List of distinct genres in use (per library, or every library at once), for
 // the filter dropdown.
 const LIST_GENRES_SQL = `
@@ -261,7 +261,7 @@ const LIST_GENRES_ALL_LIBRARIES_SQL = `
   GROUP BY genre COLLATE NOCASE
   ORDER BY genre COLLATE NOCASE
 `;
- 
+
 // Attach tags + shelves + reading history + borrower history to a raw book row.
 async function hydrateBook(book) {
   if (!book) return book;
@@ -276,12 +276,12 @@ async function hydrateBook(book) {
     borrowerCount: new Set(history.map((h) => h.borrower.toLowerCase())).size,
   };
 }
- 
+
 async function getBookOrNull(id) {
   const book = await dbGet(FIND_BY_ID_SQL, id);
   return book ? hydrateBook(book) : null;
 }
- 
+
 async function findOrCreateTag(name, library) {
   const clean = name.trim();
   if (!clean) return null;
@@ -290,7 +290,7 @@ async function findOrCreateTag(name, library) {
   const info = await dbRun(INSERT_TAG_SQL, clean, library);
   return { id: info.meta.last_row_id, name: clean, library };
 }
- 
+
 // Build the (possibly filtered) list of books: text search, reading status,
 // shelf membership, tag, and/or genre — all combinable, scoped to a library
 // unless library is 'all' (every library at once).
@@ -304,7 +304,7 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.library = ?');
     whereParams.push(lib);
   }
- 
+
   if (shelfId) {
     joins.push('JOIN book_shelves fbs ON fbs.book_id = b.id AND fbs.shelf_id = ?');
     joinParams.push(shelfId);
@@ -330,52 +330,52 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.genre = ? COLLATE NOCASE');
     whereParams.push(genre);
   }
- 
+
   let sql = 'SELECT DISTINCT b.* FROM books b ' + joins.join(' ');
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY b.added_at DESC';
- 
+
   const rows = await dbAll(sql, ...joinParams, ...whereParams);
   return Promise.all(rows.map(hydrateBook));
 }
- 
+
 // ---------- Helpers ----------
- 
+
 function normalizeIsbn(raw) {
   if (!raw) return '';
   return String(raw).trim().toUpperCase().replace(/[^0-9X]/g, '');
 }
- 
+
 function isValidIsbn(isbn) {
   return isbn.length === 10 || isbn.length === 13;
 }
- 
+
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
- 
+
 function isValidDateStr(s) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 }
- 
+
 function daysBetween(startStr, endStr) {
   const start = new Date(startStr + 'T00:00:00Z');
   const end = new Date(endStr + 'T00:00:00Z');
   return Math.max(0, Math.round((end - start) / 86400000));
 }
- 
+
 // Guess a single genre label + fiction/nonfiction classification from the
 // category/subject metadata a lookup API returns.
 function deriveGenre(categories, subjects) {
   let genre = null;
   let fictionType = 'Unknown';
- 
+
   if (categories && categories.length) {
     const raw = categories[0];
     const joined = raw.toLowerCase();
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
- 
+
     const segments = raw.split('/').map((s) => s.trim()).filter(Boolean);
     let last = segments[segments.length - 1] || raw;
     if (last.toLowerCase() === 'general' && segments.length > 1) {
@@ -388,10 +388,10 @@ function deriveGenre(categories, subjects) {
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
   }
- 
+
   return { genre, fictionType };
 }
- 
+
 // Google Books' imageLinks URLs commonly come back as plain http:// even
 // though the underlying image is also served over https — on an https page
 // (like this one, once deployed) that's mixed content, which browsers block.
@@ -400,7 +400,25 @@ function deriveGenre(categories, subjects) {
 function toHttps(url) {
   return url ? url.replace(/^http:/, 'https:') : url;
 }
- 
+
+// Pick the highest-resolution cover a lookup API offers. Google Books returns
+// only `thumbnail`/`smallThumbnail` (~128px wide) for some volumes but
+// includes `medium`/`large`/`extraLarge` for others; Open Library has
+// small/medium/large. The book detail modal displays the cover large, so
+// taking the biggest available keeps it from looking blurry — and each list
+// ends with exactly what was used before, so nothing regresses when a book
+// only has the small ones.
+const GOOGLE_COVER_KEYS = ['extraLarge', 'large', 'medium', 'small', 'thumbnail', 'smallThumbnail'];
+const OPEN_LIBRARY_COVER_KEYS = ['large', 'medium', 'small'];
+
+function bestCoverUrl(links, keys) {
+  if (!links) return '';
+  for (const key of keys) {
+    if (links[key]) return links[key];
+  }
+  return '';
+}
+
 // Look up book metadata by ISBN, trying Google Books first, then falling
 // back to the Open Library API.
 async function lookupBook(isbn) {
@@ -421,9 +439,7 @@ async function lookupBook(isbn) {
           published_date: v.publishedDate || '',
           page_count: v.pageCount || null,
           description: v.description || '',
-          cover_url: toHttps(
-            (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || ''
-          ),
+          cover_url: toHttps(bestCoverUrl(v.imageLinks, GOOGLE_COVER_KEYS)),
           source: 'google-books',
           genre,
           fiction_type: fictionType,
@@ -433,7 +449,7 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Google Books lookup failed:', err.message);
   }
- 
+
   try {
     const res = await fetch(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(
@@ -453,7 +469,7 @@ async function lookupBook(isbn) {
           published_date: entry.publish_date || '',
           page_count: entry.number_of_pages || null,
           description: '',
-          cover_url: toHttps((entry.cover && (entry.cover.medium || entry.cover.small)) || ''),
+          cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
           source: 'open-library',
           genre,
           fiction_type: fictionType,
@@ -463,25 +479,25 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Open Library lookup failed:', err.message);
   }
- 
+
   return null;
 }
- 
+
 // ---------- API routes ----------
- 
+
 app.post('/api/scan', async (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn);
   const library = await cleanLibrary(req.body.library);
- 
+
   if (!isValidIsbn(isbn)) {
     return res.status(400).json({ error: `"${req.body.isbn}" doesn't look like a valid ISBN.` });
   }
- 
+
   const existing = await dbGet(FIND_BY_ISBN_SQL, isbn);
   if (existing) {
     return res.status(200).json({ book: await getBookOrNull(existing.id), duplicate: true });
   }
- 
+
   const meta = await lookupBook(isbn);
   if (!meta) {
     return res.status(404).json({
@@ -489,7 +505,7 @@ app.post('/api/scan', async (req, res) => {
       isbn,
     });
   }
- 
+
   await dbRun(
     INSERT_BOOK_SQL,
     isbn,
@@ -508,7 +524,108 @@ app.post('/api/scan', async (req, res) => {
   const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
- 
+
+// Look up a book's metadata WITHOUT saving it. This is what "batch" scanning
+// uses: each scan stages a book in a list the user reviews, and nothing is
+// written to the database until they commit the whole batch (see
+// /api/scan/batch below). Single-scan mode still uses /api/scan, which looks
+// up and saves in one step.
+app.post('/api/lookup', async (req, res) => {
+  const isbn = normalizeIsbn(req.body.isbn);
+
+  if (!isValidIsbn(isbn)) {
+    return res.status(400).json({ error: `"${req.body.isbn}" doesn't look like a valid ISBN.` });
+  }
+
+  const existing = await dbGet(FIND_BY_ISBN_SQL, isbn);
+  if (existing) {
+    return res.status(200).json({ isbn, duplicate: true, book: await getBookOrNull(existing.id) });
+  }
+
+  const meta = await lookupBook(isbn);
+  if (!meta) {
+    return res.status(404).json({
+      error: `No book found for ISBN ${isbn}. You can add it manually instead.`,
+      isbn,
+    });
+  }
+
+  res.status(200).json({ isbn, duplicate: false, meta });
+});
+
+// Commit a whole batch of staged books at once. Takes the metadata already
+// fetched by /api/lookup so we don't hit the external lookup APIs a second
+// time for every book. Duplicates are skipped rather than failing the batch,
+// so one already-owned book can't block the other nineteen.
+app.post('/api/scan/batch', async (req, res) => {
+  const library = await cleanLibrary(req.body.library);
+  const incoming = Array.isArray(req.body.books) ? req.body.books : [];
+
+  if (!incoming.length) {
+    return res.status(400).json({ error: 'No books were sent in this batch.' });
+  }
+
+  const results = [];
+  const seen = new Set();
+
+  for (const entry of incoming) {
+    const isbn = normalizeIsbn(entry && entry.isbn);
+
+    if (!isValidIsbn(isbn)) {
+      results.push({ isbn: (entry && entry.isbn) || '', status: 'invalid' });
+      continue;
+    }
+    // Guard against the same book appearing twice within one batch (easy to
+    // do by double-scanning) — the first one wins, the rest are duplicates.
+    if (seen.has(isbn)) {
+      results.push({ isbn, status: 'duplicate', title: entry.title || '' });
+      continue;
+    }
+    seen.add(isbn);
+
+    const existing = await dbGet(FIND_BY_ISBN_SQL, isbn);
+    if (existing) {
+      results.push({ isbn, status: 'duplicate', title: existing.title });
+      continue;
+    }
+
+    try {
+      await dbRun(
+        INSERT_BOOK_SQL,
+        isbn,
+        entry.title || 'Untitled',
+        entry.authors || '',
+        entry.publisher || '',
+        entry.published_date || '',
+        entry.page_count || null,
+        entry.description || '',
+        entry.cover_url || '',
+        entry.source || 'batch-scan',
+        entry.genre || null,
+        entry.fiction_type || 'Unknown',
+        library
+      );
+      const savedRow = await dbGet(FIND_BY_ISBN_SQL, isbn);
+      results.push({
+        isbn,
+        status: 'added',
+        title: entry.title || 'Untitled',
+        book: savedRow ? await getBookOrNull(savedRow.id) : null,
+      });
+    } catch (err) {
+      console.error('Batch insert failed for', isbn, err.message);
+      results.push({ isbn, status: 'failed', title: entry.title || '' });
+    }
+  }
+
+  res.status(201).json({
+    results,
+    added: results.filter((r) => r.status === 'added').length,
+    duplicates: results.filter((r) => r.status === 'duplicate').length,
+    failed: results.filter((r) => r.status === 'failed' || r.status === 'invalid').length,
+  });
+});
+
 app.post('/api/books', async (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn) || `manual-${Date.now()}`;
   const library = await cleanLibrary(req.body.library);
@@ -534,7 +651,7 @@ app.post('/api/books', async (req, res) => {
   const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
- 
+
 app.get('/api/books', async (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
@@ -542,16 +659,16 @@ app.get('/api/books', async (req, res) => {
   const tag = (req.query.tag || '').trim();
   const genre = (req.query.genre || '').trim();
   const library = await cleanLibrary(req.query.library);
- 
+
   res.json(await listBooks({ q, status, shelfId, tag, genre, library }));
 });
- 
+
 app.delete('/api/books/:id', async (req, res) => {
   const info = await dbRun(DELETE_BOOK_SQL, req.params.id);
   if (info.meta.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
- 
+
 app.post('/api/books/:id/checkout', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -561,12 +678,12 @@ app.post('/api/books/:id/checkout', async (req, res) => {
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const dueAt = (req.body.due_at || '').trim() || null;
- 
+
   await dbRun(CHECKOUT_SQL, borrower, dueAt, req.params.id);
   await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, new Date().toISOString(), null, null, null);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/checkin', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -578,13 +695,13 @@ app.post('/api/books/:id/checkin', async (req, res) => {
   if (openEntry) await dbRun(RETURN_CHECKOUT_HISTORY_SQL, new Date().toISOString(), openEntry.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Borrower / checkout history ----------
- 
+
 app.post('/api/books/:id/checkout-history', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
- 
+
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -603,17 +720,17 @@ app.post('/api/books/:id/checkout-history', async (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
- 
+
   await dbRun(INSERT_CHECKOUT_HISTORY_SQL, req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
   res.status(201).json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/checkout-history/:historyId', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const entry = await dbGet(FIND_CHECKOUT_HISTORY_SQL, req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
- 
+
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -632,34 +749,34 @@ app.post('/api/books/:id/checkout-history/:historyId', async (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
- 
+
   await dbRun(UPDATE_CHECKOUT_HISTORY_SQL, borrower, checkedOutAt, returnedAt, notes, rating, req.params.historyId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.delete('/api/books/:id/checkout-history/:historyId', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const entry = await dbGet(FIND_CHECKOUT_HISTORY_SQL, req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
- 
+
   await dbRun(DELETE_CHECKOUT_HISTORY_SQL, req.params.historyId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/status', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
- 
+
   const status = req.body.status;
   if (!['unread', 'reading', 'read'].includes(status)) {
     return res.status(400).json({ error: 'status must be unread, reading, or read.' });
   }
- 
+
   if (status === book.reading_status) {
     return res.json({ book: await getBookOrNull(req.params.id) });
   }
- 
+
   if (status === 'reading') {
     await dbRun(SET_READING_STATUS_SQL, 'reading', todayStr(), req.params.id);
   } else if (status === 'read') {
@@ -672,12 +789,12 @@ app.post('/api/books/:id/status', async (req, res) => {
   } else {
     await dbRun(SET_READING_STATUS_SQL, 'unread', null, req.params.id);
   }
- 
+
   await dbRun(SET_IS_READ_SQL, status === 'read' ? 1 : 0, req.params.id);
- 
+
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/reading-started', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -694,13 +811,13 @@ app.post('/api/books/:id/reading-started', async (req, res) => {
   await dbRun(SET_READING_STARTED_SQL, startedAt, req.params.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/sessions/:sessionId', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const session = await dbGet(FIND_SESSION_SQL, req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
- 
+
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -712,16 +829,16 @@ app.post('/api/books/:id/sessions/:sessionId', async (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
- 
+
   const duration = daysBetween(startedAt, finishedAt);
   await dbRun(UPDATE_SESSION_SQL, startedAt, finishedAt, duration, req.params.sessionId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/sessions', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
- 
+
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -733,22 +850,22 @@ app.post('/api/books/:id/sessions', async (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
- 
+
   const duration = daysBetween(startedAt, finishedAt);
   await dbRun(INSERT_SESSION_SQL, req.params.id, startedAt, finishedAt, duration);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.delete('/api/books/:id/sessions/:sessionId', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const session = await dbGet(FIND_SESSION_SQL, req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
- 
+
   await dbRun(DELETE_SESSION_SQL, req.params.sessionId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/rating', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -759,14 +876,14 @@ app.post('/api/books/:id/rating', async (req, res) => {
   await dbRun(SET_RATING_SQL, rating, req.params.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/notes', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
   await dbRun(SET_NOTES_SQL, (req.body.notes || '').toString(), req.params.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/genre', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -777,7 +894,7 @@ app.post('/api/books/:id/genre', async (req, res) => {
   await dbRun(SET_GENRE_SQL, genre, fictionType, req.params.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.post('/api/books/:id/cover', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
@@ -788,97 +905,97 @@ app.post('/api/books/:id/cover', async (req, res) => {
   await dbRun(SET_COVER_SQL, coverUrl || null, req.params.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Shelves ----------
- 
+
 app.get('/api/shelves', async (req, res) => {
   res.json(await dbAll(LIST_SHELVES_SQL, await cleanLibrary(req.query.library)));
 });
- 
+
 app.post('/api/shelves', async (req, res) => {
   const name = (req.body.name || '').trim();
   const library = await cleanLibrary(req.body.library);
   if (!name) return res.status(400).json({ error: 'A shelf name is required.' });
- 
+
   const existing = await dbGet(FIND_SHELF_BY_NAME_SQL, name, library);
   if (existing) return res.status(200).json({ shelf: existing, duplicate: true });
- 
+
   const info = await dbRun(INSERT_SHELF_SQL, name, library);
   res.status(201).json({ shelf: await dbGet(FIND_SHELF_BY_ID_SQL, info.meta.last_row_id), duplicate: false });
 });
- 
+
 app.delete('/api/shelves/:id', async (req, res) => {
   const info = await dbRun(DELETE_SHELF_SQL, req.params.id);
   if (info.meta.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
- 
+
 app.post('/api/books/:id/shelves', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const shelfId = Number(req.body.shelf_id);
   const shelf = await dbGet(FIND_SHELF_BY_ID_SQL, shelfId);
   if (!shelf) return res.status(404).json({ error: 'Shelf not found' });
- 
+
   await dbRun(ADD_BOOK_TO_SHELF_SQL, req.params.id, shelfId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.delete('/api/books/:id/shelves/:shelfId', async (req, res) => {
   if (!(await dbGet(FIND_BY_ID_SQL, req.params.id))) return res.status(404).json({ error: 'Book not found' });
   await dbRun(REMOVE_BOOK_FROM_SHELF_SQL, req.params.id, req.params.shelfId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Tags ----------
- 
+
 app.get('/api/tags', async (req, res) => {
   res.json(await dbAll(LIST_TAGS_SQL, await cleanLibrary(req.query.library)));
 });
- 
+
 app.post('/api/books/:id/tags', async (req, res) => {
   const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const tag = await findOrCreateTag(req.body.tag || '', book.library);
   if (!tag) return res.status(400).json({ error: 'A tag name is required.' });
- 
+
   await dbRun(ADD_BOOK_TAG_SQL, req.params.id, tag.id);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 app.delete('/api/books/:id/tags/:tagId', async (req, res) => {
   if (!(await dbGet(FIND_BY_ID_SQL, req.params.id))) return res.status(404).json({ error: 'Book not found' });
   await dbRun(REMOVE_BOOK_TAG_SQL, req.params.id, req.params.tagId);
   res.json({ book: await getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Genres ----------
- 
+
 app.get('/api/genres', async (req, res) => {
   const lib = await cleanLibrary(req.query.library);
   res.json(lib === 'all' ? await dbAll(LIST_GENRES_ALL_LIBRARIES_SQL) : await dbAll(LIST_GENRES_SQL, lib));
 });
- 
+
 // ---------- Libraries ----------
- 
+
 app.get('/api/libraries', async (req, res) => {
   res.json(await listLibrariesWithCounts());
 });
- 
+
 app.post('/api/libraries', async (req, res) => {
   const name = (req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'A library name is required.' });
   if (name.length > 60) return res.status(400).json({ error: 'That name is too long.' });
- 
+
   const icon = (req.body.icon || '').trim().slice(0, 4) || '📚';
   const slug = await uniqueLibrarySlug(name);
   const maxSort = await dbGet(MAX_LIBRARY_SORT_ORDER_SQL);
   const sortOrder = (maxSort.m || 0) + 1;
- 
+
   await dbRun(INSERT_LIBRARY_SQL, slug, name, icon, sortOrder);
   res.status(201).json({ library: await dbGet(FIND_LIBRARY_BY_SLUG_SQL, slug) });
 });
- 
+
 app.get('/api/books/by-isbn/:isbn', async (req, res) => {
   const isbn = normalizeIsbn(req.params.isbn);
   const library = await cleanLibrary(req.query.library);
@@ -888,24 +1005,24 @@ app.get('/api/books/by-isbn/:isbn', async (req, res) => {
   }
   res.json({ book: await getBookOrNull(book.id) });
 });
- 
+
 // ---------- Home dashboard ----------
- 
+
 app.get('/api/home-summary', async (req, res) => {
   const readingLib = req.query.readingLib ? await cleanLibrary(req.query.readingLib) : 'all';
   const addedLib = req.query.addedLib ? await cleanLibrary(req.query.addedLib) : 'all';
- 
+
   const totalBooks = (await dbGet('SELECT COUNT(*) AS n FROM books')).n;
   const currentlyReading = (await dbGet(`SELECT COUNT(*) AS n FROM books WHERE reading_status = 'reading'`)).n;
   const checkedOut = (await dbGet(`SELECT COUNT(*) AS n FROM books WHERE status = 'checked_out'`)).n;
   const totalLibraries = (await dbGet('SELECT COUNT(*) AS n FROM libraries')).n;
- 
+
   const recentlyAddedRows =
     addedLib === 'all'
       ? await dbAll('SELECT * FROM books ORDER BY added_at DESC LIMIT 8')
       : await dbAll('SELECT * FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 8', addedLib);
   const recentlyAdded = await Promise.all(recentlyAddedRows.map(hydrateBook));
- 
+
   const currentlyReadingRows =
     readingLib === 'all'
       ? await dbAll(`SELECT * FROM books WHERE reading_status = 'reading' ORDER BY reading_started_at DESC LIMIT 8`)
@@ -914,15 +1031,15 @@ app.get('/api/home-summary', async (req, res) => {
           readingLib
         );
   const currentlyReadingBooks = await Promise.all(currentlyReadingRows.map(hydrateBook));
- 
+
   res.json({ totalBooks, currentlyReading, checkedOut, totalLibraries, recentlyAdded, currentlyReadingBooks });
 });
- 
+
 // ---------- Reading Stats ----------
- 
+
 const PACE_FAST_MIN = 40;
 const PACE_MODERATE_MIN = 15;
- 
+
 function paceBucket(pages, durationDays) {
   if (!pages || pages <= 0) return 'unknown';
   const effectiveDays = Math.max(1, durationDays);
@@ -931,14 +1048,14 @@ function paceBucket(pages, durationDays) {
   if (pace >= PACE_MODERATE_MIN) return 'moderate';
   return 'slow';
 }
- 
+
 function pageLengthBucket(pages) {
   if (!pages || pages <= 0) return 'unknown';
   if (pages < 300) return 'under300';
   if (pages < 500) return '300to499';
   return '500plus';
 }
- 
+
 async function completedSessions({ from, to, library } = {}) {
   const lib = await cleanLibrary(library);
   const where = [];
@@ -964,7 +1081,7 @@ async function completedSessions({ from, to, library } = {}) {
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY rs.finished_at ASC';
   const sessions = await dbAll(sql, ...params);
- 
+
   const results = [];
   for (const s of sessions) {
     const tagRows = await dbAll('SELECT t.name FROM tags t JOIN book_tags bt ON bt.tag_id = t.id WHERE bt.book_id = ?', s.book_id);
@@ -972,15 +1089,15 @@ async function completedSessions({ from, to, library } = {}) {
   }
   return results;
 }
- 
+
 async function buildStats({ from, to, library } = {}) {
   const sessions = await completedSessions({ from, to, library });
- 
+
   const totals = {
     booksRead: sessions.length,
     pagesRead: sessions.reduce((sum, s) => sum + (s.page_count || 0), 0),
   };
- 
+
   const tagMap = new Map();
   for (const s of sessions) {
     const tags = s.tags.length ? s.tags : ['Untagged'];
@@ -997,19 +1114,19 @@ async function buildStats({ from, to, library } = {}) {
     byTagDropped = byTag.length - 12;
     byTag = byTag.slice(0, 12);
   }
- 
+
   const pace = { slow: 0, moderate: 0, fast: 0, unknown: 0 };
   for (const s of sessions) pace[paceBucket(s.page_count, s.duration_days)] += 1;
- 
+
   const pageLength = { under300: 0, '300to499': 0, '500plus': 0, unknown: 0 };
   for (const s of sessions) pageLength[pageLengthBucket(s.page_count)] += 1;
- 
+
   const fictionType = { Fiction: 0, Nonfiction: 0, Unknown: 0 };
   for (const s of sessions) {
     const key = ['Fiction', 'Nonfiction'].includes(s.fiction_type) ? s.fiction_type : 'Unknown';
     fictionType[key] += 1;
   }
- 
+
   const genreMap = new Map();
   for (const s of sessions) {
     const g = s.genre || 'Unclassified';
@@ -1018,7 +1135,7 @@ async function buildStats({ from, to, library } = {}) {
   const byGenre = [...genreMap.entries()]
     .map(([genre, count]) => ({ genre, count }))
     .sort((a, b) => b.count - a.count);
- 
+
   const authorMap = new Map();
   for (const s of sessions) {
     const a = s.authors || 'Unknown author';
@@ -1029,7 +1146,7 @@ async function buildStats({ from, to, library } = {}) {
     .sort((a, b) => b.count - a.count);
   const topAuthorsDropped = Math.max(0, topAuthors.length - 10);
   topAuthors = topAuthors.slice(0, 10);
- 
+
   const monthMap = new Map();
   for (const s of sessions) {
     const month = s.finished_at.slice(0, 7);
@@ -1039,7 +1156,7 @@ async function buildStats({ from, to, library } = {}) {
     monthMap.set(month, cur);
   }
   const overTime = [...monthMap.values()].sort((a, b) => a.month.localeCompare(b.month));
- 
+
   const lib = await cleanLibrary(library);
   const ratedBooks =
     lib === 'all'
@@ -1052,7 +1169,7 @@ async function buildStats({ from, to, library } = {}) {
   const avgRating = ratedBooks.length
     ? ratedBooks.reduce((sum, b) => sum + b.rating, 0) / ratedBooks.length
     : null;
- 
+
   return {
     range: { from: from || null, to: to || null },
     totals: { ...totals, avgRating, ratedCount: ratedBooks.length },
@@ -1068,13 +1185,13 @@ async function buildStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
- 
+
 app.get('/api/stats', async (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
   res.json(await buildStats({ from, to, library: req.query.library }));
 });
- 
+
 app.get('/api/stats/years', async (req, res) => {
   const lib = await cleanLibrary(req.query.library);
   const rows =
@@ -1086,19 +1203,19 @@ app.get('/api/stats/years', async (req, res) => {
         );
   res.json(rows.map((r) => Number(r.year)));
 });
- 
+
 app.get('/api/stats/wrapped', async (req, res) => {
   const year = (req.query.year || '').trim();
   const library = await cleanLibrary(req.query.library);
   if (!year || !/^\d{4}$/.test(year)) {
     return res.status(400).json({ error: 'A 4-digit year is required.' });
   }
- 
+
   const yearStats = await buildStats({ from: `${year}-01-01`, to: `${year}-12-31`, library });
- 
+
   const topGenre = yearStats.byGenre[0] || null;
   const topAuthor = yearStats.topAuthors[0] || null;
- 
+
   const yearSessions = await completedSessions({ from: `${year}-01-01`, to: `${year}-12-31`, library });
   let fastestBook = null;
   let longestBook = null;
@@ -1113,7 +1230,7 @@ app.get('/api/stats/wrapped', async (req, res) => {
       }
     }
   }
- 
+
   const allYearsRows =
     library === 'all'
       ? await dbAll(
@@ -1125,7 +1242,7 @@ app.get('/api/stats/wrapped', async (req, res) => {
            FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? GROUP BY year ORDER BY year ASC`,
           library
         );
- 
+
   res.json({
     year: Number(year),
     totals: yearStats.totals,
@@ -1137,9 +1254,9 @@ app.get('/api/stats/wrapped', async (req, res) => {
     allYears: allYearsRows.map((r) => ({ year: Number(r.year), books: r.books, pages: r.pages })),
   });
 });
- 
+
 // ---------- Checkout / borrower stats ----------
- 
+
 async function buildCheckoutStats({ from, to, library } = {}) {
   const lib = await cleanLibrary(library);
   const where = [];
@@ -1165,11 +1282,11 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY ch.checked_out_at ASC';
   const entries = await dbAll(sql, ...params);
- 
+
   const totalCheckouts = entries.length;
   const distinctBorrowers = new Set(entries.map((e) => e.borrower.toLowerCase())).size;
   const currentlyOut = entries.filter((e) => !e.returned_at).length;
- 
+
   const borrowerMap = new Map();
   for (const e of entries) {
     const key = e.borrower.trim();
@@ -1180,7 +1297,7 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   let topBorrowers = [...borrowerMap.values()].sort((a, b) => b.count - a.count);
   const topBorrowersDropped = Math.max(0, topBorrowers.length - 10);
   topBorrowers = topBorrowers.slice(0, 10);
- 
+
   const bookMap = new Map();
   for (const e of entries) {
     const cur = bookMap.get(e.book_id) || { book_id: e.book_id, title: e.title, authors: e.authors, count: 0 };
@@ -1190,18 +1307,18 @@ async function buildCheckoutStats({ from, to, library } = {}) {
   let mostBorrowedBooks = [...bookMap.values()].sort((a, b) => b.count - a.count);
   const mostBorrowedBooksDropped = Math.max(0, mostBorrowedBooks.length - 10);
   mostBorrowedBooks = mostBorrowedBooks.slice(0, 10);
- 
+
   const monthMap = new Map();
   for (const e of entries) {
     const month = e.checked_out_at.slice(0, 7);
     monthMap.set(month, (monthMap.get(month) || 0) + 1);
   }
   const overTime = [...monthMap.entries()].map(([month, count]) => ({ month, count })).sort((a, b) => a.month.localeCompare(b.month));
- 
+
   const rated = entries.filter((e) => e.rating !== null && e.rating !== undefined);
   const ratingDistribution = [1, 2, 3, 4, 5].map((r) => ({ rating: r, count: rated.filter((e) => e.rating === r).length }));
   const avgRating = rated.length ? rated.reduce((sum, e) => sum + e.rating, 0) / rated.length : null;
- 
+
   return {
     range: { from: from || null, to: to || null },
     totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length },
@@ -1213,12 +1330,12 @@ async function buildCheckoutStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
- 
+
 app.get('/api/checkout-stats', async (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
   res.json(await buildCheckoutStats({ from, to, library: req.query.library }));
 });
- 
+
 app.listen(3000);
 export default httpServerHandler({ port: 3000 });
