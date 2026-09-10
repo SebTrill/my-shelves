@@ -325,6 +325,13 @@ shelvesOverviewEl.addEventListener('click', async (e) => {
 // ADD A BOOK tab — same scan/manual-add flow as the old standalone Add a
 // Book page, minus the library picker: the library is already fixed by
 // which hub page you're on, so scanning here just adds straight to it.
+//
+// Two scanning modes share the same scan box and camera:
+//   single — every scan is looked up and saved immediately (the original
+//            behavior, still the default).
+//   batch  — every scan is looked up but NOT saved; it's staged in the
+//            batch tray so a whole stack of books can be reviewed and then
+//            committed in one go with "Add all".
 // ============================================================
 function initAddTab() {
   const hardwareInput = document.getElementById('hardware-input');
@@ -332,6 +339,20 @@ function initAddTab() {
   const cameraToggle = document.getElementById('camera-toggle');
   const cameraWrap = document.getElementById('camera-wrap');
   const manualForm = document.getElementById('manual-form');
+
+  const modeSwitch = document.getElementById('scan-mode');
+  const modeHint = document.getElementById('scan-mode-hint');
+  const tray = document.getElementById('batch-tray');
+  const trayList = document.getElementById('batch-tray-list');
+  const traySubtitle = document.getElementById('batch-tray-subtitle');
+  const trayStatus = document.getElementById('batch-tray-status');
+  const trayCollapse = document.getElementById('batch-tray-collapse');
+  const addAllBtn = document.getElementById('batch-add-all');
+  const clearBtn = document.getElementById('batch-clear');
+
+  let scanMode = 'single';
+  let batch = []; // staged books, in scan order — nothing here is saved yet
+  let committing = false;
 
   document.getElementById('add-context-hint').textContent =
     `Adding to your ${LIBRARY_LABEL(CURRENT_LIBRARY).toLowerCase()} library — scan a barcode or add one by hand below.`;
@@ -341,9 +362,192 @@ function initAddTab() {
     addStatusEl.className = type;
   }
 
+  function showTrayStatus(message, type = 'pending') {
+    trayStatus.textContent = message;
+    trayStatus.className = 'batch-tray-status ' + type;
+  }
+
+  // Keep the scan box focused after anything that might have stolen focus —
+  // a handheld scanner only "types" into the focused element, so losing it
+  // mid-batch silently drops scans.
+  function refocusScanner() {
+    if (document.activeElement !== hardwareInput) hardwareInput.focus();
+  }
+
+  // ---------- Batch tray ----------
+  function renderBatchTray() {
+    if (scanMode !== 'batch' || batch.length === 0) {
+      tray.hidden = true;
+      return;
+    }
+    tray.hidden = false;
+
+    traySubtitle.textContent = `${batch.length} book${batch.length === 1 ? '' : 's'} staged — nothing saved yet`;
+    addAllBtn.textContent = `Add all (${batch.length})`;
+    addAllBtn.disabled = committing;
+    clearBtn.disabled = committing;
+
+    trayList.innerHTML = batch
+      .map(
+        (b, i) => `
+        <div class="batch-item" data-index="${i}">
+          <div class="batch-item-cover">${
+            b.cover_url
+              ? `<img src="${escapeHtml(b.cover_url)}" alt="" loading="lazy" />`
+              : '<span class="batch-item-cover-blank">📕</span>'
+          }</div>
+          <div class="batch-item-info">
+            <div class="batch-item-title">${escapeHtml(b.title || 'Untitled')}</div>
+            <div class="batch-item-meta">${escapeHtml(b.authors || 'Unknown author')}</div>
+            <div class="batch-item-isbn">ISBN ${escapeHtml(b.isbn)}${
+              b.page_count ? ` · ${b.page_count} pages` : ''
+            }</div>
+          </div>
+          <button class="batch-item-remove" data-remove="${i}" type="button" title="Remove from batch">✕</button>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  // Look up a scanned ISBN and stage it (batch mode) — never saves.
+  async function stageIsbn(isbn) {
+    if (batch.some((b) => b.isbn === isbn)) {
+      showAddStatus(`Already staged in this batch: ${isbn}`, 'pending');
+      refocusScanner();
+      return;
+    }
+
+    showAddStatus(`Looking up ${isbn}…`, 'pending');
+    try {
+      const res = await fetch('/api/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isbn }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showAddStatus(data.error || 'Something went wrong.', 'err');
+        refocusScanner();
+        return;
+      }
+
+      if (data.duplicate) {
+        showAddStatus(`Already in your library: "${data.book.title}" — skipped`, 'pending');
+        refocusScanner();
+        return;
+      }
+
+      batch.push({ isbn: data.isbn, ...data.meta });
+      showAddStatus(`Staged "${data.meta.title}" — ${batch.length} in batch`, 'ok');
+      renderBatchTray();
+    } catch (err) {
+      showAddStatus('Network error — is the server running?', 'err');
+      console.error(err);
+    }
+    refocusScanner();
+  }
+
+  // Commit the whole staged batch in one request.
+  async function commitBatch() {
+    if (!batch.length || committing) return;
+    committing = true;
+    renderBatchTray();
+    showTrayStatus(`Adding ${batch.length} book${batch.length === 1 ? '' : 's'}…`, 'pending');
+
+    try {
+      const res = await fetch('/api/scan/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ books: batch, library: CURRENT_LIBRARY }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showTrayStatus(data.error || 'Could not add this batch.', 'err');
+        committing = false;
+        renderBatchTray();
+        return;
+      }
+
+      const bits = [`Added ${data.added}`];
+      if (data.duplicates) bits.push(`${data.duplicates} already in your library`);
+      if (data.failed) bits.push(`${data.failed} failed`);
+
+      batch = [];
+      committing = false;
+      renderBatchTray();
+      showAddStatus(bits.join(' · ') + ' ✓', 'ok');
+      await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+      refocusScanner();
+    } catch (err) {
+      showTrayStatus('Network error — is the server running?', 'err');
+      committing = false;
+      renderBatchTray();
+      console.error(err);
+    }
+  }
+
+  trayList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove]');
+    if (!btn || committing) return;
+    batch.splice(Number(btn.dataset.remove), 1);
+    renderBatchTray();
+    refocusScanner();
+  });
+
+  addAllBtn.addEventListener('click', commitBatch);
+
+  clearBtn.addEventListener('click', () => {
+    if (committing) return;
+    batch = [];
+    showTrayStatus('', 'pending');
+    renderBatchTray();
+    refocusScanner();
+  });
+
+  trayCollapse.addEventListener('click', () => {
+    tray.classList.toggle('collapsed');
+    trayCollapse.textContent = tray.classList.contains('collapsed') ? '▴' : '▾';
+    refocusScanner();
+  });
+
+  // ---------- Single vs batch mode ----------
+  modeSwitch.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn[data-mode]');
+    if (!btn || btn.dataset.mode === scanMode) return;
+
+    // Don't silently throw away a batch the user is part-way through.
+    if (scanMode === 'batch' && batch.length && !confirm(`Discard the ${batch.length} book(s) staged in this batch?`)) {
+      return;
+    }
+
+    scanMode = btn.dataset.mode;
+    modeSwitch.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+
+    batch = [];
+    showTrayStatus('', 'pending');
+    renderBatchTray();
+
+    modeHint.textContent =
+      scanMode === 'batch'
+        ? 'Scan a whole stack — each book is staged in a list, then "Add all" saves them together.'
+        : 'Each scan is looked up and added to your library right away.';
+    showAddStatus('', 'pending');
+    refocusScanner();
+  });
+
+  // Both scanning inputs (hardware scanner and camera) funnel through here,
+  // and the current mode decides whether it saves now or stages for later.
   async function submitIsbn(rawIsbn) {
     const isbn = rawIsbn.trim();
     if (!isbn) return;
+
+    if (scanMode === 'batch') {
+      await stageIsbn(isbn);
+      return;
+    }
 
     showAddStatus(`Looking up ${isbn}…`, 'pending');
     try {

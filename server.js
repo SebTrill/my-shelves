@@ -3,17 +3,17 @@
 // for scanning ISBN barcodes, looking up book metadata, and storing a
 // library collection. Libraries are dynamic (not just "personal"/"school")
 // — each has its own books, shelves, tags, and reading stats.
- 
+
 const path = require('path');
 const express = require('express');
 const Database = require('better-sqlite3');
- 
+
 const PORT = process.env.PORT || 3000;
 const DB_PATH = path.join(__dirname, 'library.db');
- 
+
 const app = express();
 app.use(express.json({ limit: '8mb' })); // covers can be data: URLs
- 
+
 // ---------- Pages (clean URLs for the multi-page site) ----------
 const PUBLIC_DIR = path.join(__dirname, 'public');
 app.get('/', (req, res) => res.redirect('/home'));
@@ -35,13 +35,13 @@ app.get('/personal/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.i
 app.get('/school/shelf/:id', (req, res) => res.redirect(`/shelf/${req.params.id}?lib=school`));
 app.get('/library', (req, res) => res.redirect('/libraries'));
 app.get('/stats', (req, res) => res.redirect('/libraries'));
- 
+
 app.use(express.static(PUBLIC_DIR));
- 
+
 // ---------- Database setup ----------
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
- 
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS libraries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,7 +51,7 @@ db.exec(`
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now'))
   );
- 
+
   CREATE TABLE IF NOT EXISTS books (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     isbn TEXT UNIQUE NOT NULL,
@@ -71,7 +71,7 @@ db.exec(`
     is_read INTEGER NOT NULL DEFAULT 0,
     library TEXT NOT NULL DEFAULT 'personal'
   );
- 
+
   CREATE TABLE IF NOT EXISTS shelves (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL COLLATE NOCASE,
@@ -79,13 +79,13 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now')),
     UNIQUE(name, library)
   );
- 
+
   CREATE TABLE IF NOT EXISTS book_shelves (
     book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     shelf_id INTEGER NOT NULL REFERENCES shelves(id) ON DELETE CASCADE,
     PRIMARY KEY (book_id, shelf_id)
   );
- 
+
   CREATE TABLE IF NOT EXISTS tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL COLLATE NOCASE,
@@ -93,13 +93,13 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now')),
     UNIQUE(name, library)
   );
- 
+
   CREATE TABLE IF NOT EXISTS book_tags (
     book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
     PRIMARY KEY (book_id, tag_id)
   );
- 
+
   CREATE TABLE IF NOT EXISTS reading_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
@@ -107,7 +107,7 @@ db.exec(`
     finished_at TEXT NOT NULL,
     duration_days INTEGER NOT NULL
   );
- 
+
   -- Every time a book is checked out, one row here — closed out (returned_at
   -- set) on return. This is the source of truth for "who has borrowed this
   -- book, and when" (books.borrower/checked_out_at only reflect the CURRENT
@@ -123,7 +123,7 @@ db.exec(`
     rating INTEGER
   );
 `);
- 
+
 // Seed the two libraries that used to be hardcoded, so existing data (which
 // used the literal strings 'personal'/'school' in books.library etc.) keeps
 // resolving correctly once libraries become a real, addable list.
@@ -133,7 +133,7 @@ if (libraryCountRow.n === 0) {
   seedLibraryStmt.run('personal', 'Personal', '📚', 0);
   seedLibraryStmt.run('school', 'School', '🏫', 1);
 }
- 
+
 // Migrate shelves/tags tables that predate the two-library split — they used
 // to have a single globally-unique `name`; now it's unique per (name, library).
 // SQLite can't alter a UNIQUE constraint in place, so rebuild the table.
@@ -174,7 +174,7 @@ for (const [table, columnsSql, copyCols] of [
 }
 db.pragma('legacy_alter_table = OFF');
 db.pragma('foreign_keys = ON');
- 
+
 // Migration for databases created before checkout/read/shelves/tags/reading
 // stats/library support existed.
 const existingColumns = new Set(db.prepare('PRAGMA table_info(books)').all().map((c) => c.name));
@@ -201,7 +201,7 @@ for (const [col, def] of Object.entries({
 if (!existingColumns.has('reading_status')) {
   db.exec(`UPDATE books SET reading_status = 'read' WHERE is_read = 1 AND reading_status = 'unread'`);
 }
- 
+
 // ---------- Libraries (dynamic — not just "personal"/"school") ----------
 const listLibrariesStmt = db.prepare('SELECT * FROM libraries ORDER BY sort_order ASC, name COLLATE NOCASE ASC');
 const findLibraryBySlugStmt = db.prepare('SELECT * FROM libraries WHERE slug = ?');
@@ -209,7 +209,7 @@ const insertLibraryStmt = db.prepare(
   'INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)'
 );
 const maxLibrarySortOrderStmt = db.prepare('SELECT MAX(sort_order) AS m FROM libraries');
- 
+
 function slugify(name) {
   return name
     .trim()
@@ -218,7 +218,7 @@ function slugify(name) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
 }
- 
+
 function uniqueLibrarySlug(name) {
   const base = slugify(name) || 'library';
   let slug = base;
@@ -229,7 +229,7 @@ function uniqueLibrarySlug(name) {
   }
   return slug;
 }
- 
+
 // Resolve any incoming "library" query/body value to a real library slug —
 // or the special 'all' value, which means "every library, unscoped". Falls
 // back to the first library (by sort order) for anything unrecognized.
@@ -239,13 +239,13 @@ function cleanLibrary(v) {
   const libs = listLibrariesStmt.all();
   return libs.length ? libs[0].slug : 'personal';
 }
- 
+
 function listLibrariesWithCounts() {
   const counts = db.prepare('SELECT library, COUNT(*) AS n FROM books GROUP BY library').all();
   const countMap = new Map(counts.map((c) => [c.library, c.n]));
   return listLibrariesStmt.all().map((lib) => ({ ...lib, book_count: countMap.get(lib.slug) || 0 }));
 }
- 
+
 const insertStmt = db.prepare(`
   INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, description, cover_url, source, genre, fiction_type, library)
   VALUES (@isbn, @title, @authors, @publisher, @published_date, @page_count, @description, @cover_url, @source, @genre, @fiction_type, @library)
@@ -283,7 +283,7 @@ const updateSessionStmt = db.prepare(
   'UPDATE reading_sessions SET started_at = ?, finished_at = ?, duration_days = ? WHERE id = ?'
 );
 const deleteSessionStmt = db.prepare('DELETE FROM reading_sessions WHERE id = ?');
- 
+
 // Checkout / borrower history
 const insertCheckoutHistoryStmt = db.prepare(`
   INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating)
@@ -301,7 +301,7 @@ const updateCheckoutHistoryStmt = db.prepare(`
   UPDATE checkout_history SET borrower = ?, checked_out_at = ?, returned_at = ?, notes = ?, rating = ? WHERE id = ?
 `);
 const deleteCheckoutHistoryStmt = db.prepare('DELETE FROM checkout_history WHERE id = ?');
- 
+
 // Shelves
 const listShelvesStmt = db.prepare(`
   SELECT s.*, COUNT(bs.book_id) AS book_count
@@ -323,7 +323,7 @@ const shelvesForBookStmt = db.prepare(`
   WHERE bs.book_id = ?
   ORDER BY s.name COLLATE NOCASE
 `);
- 
+
 // Tags
 const listTagsStmt = db.prepare(`
   SELECT t.*, COUNT(bt.book_id) AS book_count
@@ -343,7 +343,7 @@ const tagsForBookStmt = db.prepare(`
   WHERE bt.book_id = ?
   ORDER BY t.name COLLATE NOCASE
 `);
- 
+
 // List of distinct genres in use (per library, or every library at once), for
 // the filter dropdown. Genres live directly on the book row (not a separate
 // per-library table like shelves/tags), so an "all libraries" view is just a
@@ -362,7 +362,7 @@ const listGenresAllLibrariesStmt = db.prepare(`
   GROUP BY genre COLLATE NOCASE
   ORDER BY genre COLLATE NOCASE
 `);
- 
+
 // Attach tags + shelves + reading history + borrower history to a raw book row.
 function hydrateBook(book) {
   if (!book) return book;
@@ -377,12 +377,12 @@ function hydrateBook(book) {
     borrowerCount: new Set(history.map((h) => h.borrower.toLowerCase())).size,
   };
 }
- 
+
 function getBookOrNull(id) {
   const book = findByIdStmt.get(id);
   return book ? hydrateBook(book) : null;
 }
- 
+
 function findOrCreateTag(name, library) {
   const clean = name.trim();
   if (!clean) return null;
@@ -391,7 +391,7 @@ function findOrCreateTag(name, library) {
   const info = insertTagStmt.run(clean, library);
   return { id: info.lastInsertRowid, name: clean, library };
 }
- 
+
 // Build the (possibly filtered) list of books: text search, reading status,
 // shelf membership, tag, and/or genre — all combinable, scoped to a library
 // unless library is 'all' (every library at once — shelf filtering doesn't
@@ -412,7 +412,7 @@ function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.library = ?');
     whereParams.push(lib);
   }
- 
+
   if (shelfId) {
     joins.push('JOIN book_shelves fbs ON fbs.book_id = b.id AND fbs.shelf_id = ?');
     joinParams.push(shelfId);
@@ -438,53 +438,53 @@ function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     where.push('b.genre = ? COLLATE NOCASE');
     whereParams.push(genre);
   }
- 
+
   let sql = 'SELECT DISTINCT b.* FROM books b ' + joins.join(' ');
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY b.added_at DESC';
- 
+
   return db.prepare(sql).all(...joinParams, ...whereParams).map(hydrateBook);
 }
- 
+
 // ---------- Helpers ----------
- 
+
 // Normalize a scanned/typed barcode into a clean ISBN-10/13 digit string.
 function normalizeIsbn(raw) {
   if (!raw) return '';
   return String(raw).trim().toUpperCase().replace(/[^0-9X]/g, '');
 }
- 
+
 function isValidIsbn(isbn) {
   return isbn.length === 10 || isbn.length === 13;
 }
- 
+
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
- 
+
 function isValidDateStr(s) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 }
- 
+
 function daysBetween(startStr, endStr) {
   const start = new Date(startStr + 'T00:00:00Z');
   const end = new Date(endStr + 'T00:00:00Z');
   return Math.max(0, Math.round((end - start) / 86400000));
 }
- 
+
 // Guess a single genre label + fiction/nonfiction classification from the
 // category/subject metadata a lookup API returns — no extra API calls, just
 // reads what Google Books / Open Library already gave us.
 function deriveGenre(categories, subjects) {
   let genre = null;
   let fictionType = 'Unknown';
- 
+
   if (categories && categories.length) {
     const raw = categories[0];
     const joined = raw.toLowerCase();
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
- 
+
     const segments = raw.split('/').map((s) => s.trim()).filter(Boolean);
     let last = segments[segments.length - 1] || raw;
     if (last.toLowerCase() === 'general' && segments.length > 1) {
@@ -497,10 +497,10 @@ function deriveGenre(categories, subjects) {
     if (/nonfiction/.test(joined)) fictionType = 'Nonfiction';
     else if (/fiction/.test(joined)) fictionType = 'Fiction';
   }
- 
+
   return { genre, fictionType };
 }
- 
+
 // Google Books' imageLinks URLs commonly come back as plain http:// even
 // though the underlying image is also served over https — behind an https
 // reverse proxy or tunnel (e.g. the Cloudflare Tunnel path in DEPLOYMENT.md)
@@ -510,7 +510,25 @@ function deriveGenre(categories, subjects) {
 function toHttps(url) {
   return url ? url.replace(/^http:/, 'https:') : url;
 }
- 
+
+// Pick the highest-resolution cover a lookup API offers. Google Books returns
+// only `thumbnail`/`smallThumbnail` (~128px wide) for some volumes but
+// includes `medium`/`large`/`extraLarge` for others; Open Library has
+// small/medium/large. The book detail modal displays the cover large, so
+// taking the biggest available keeps it from looking blurry — and each list
+// ends with exactly what was used before, so nothing regresses when a book
+// only has the small ones.
+const GOOGLE_COVER_KEYS = ['extraLarge', 'large', 'medium', 'small', 'thumbnail', 'smallThumbnail'];
+const OPEN_LIBRARY_COVER_KEYS = ['large', 'medium', 'small'];
+
+function bestCoverUrl(links, keys) {
+  if (!links) return '';
+  for (const key of keys) {
+    if (links[key]) return links[key];
+  }
+  return '';
+}
+
 // Look up book metadata by ISBN, trying Google Books first, then
 // falling back to the Open Library API if nothing is found.
 async function lookupBook(isbn) {
@@ -532,9 +550,7 @@ async function lookupBook(isbn) {
           published_date: v.publishedDate || '',
           page_count: v.pageCount || null,
           description: v.description || '',
-          cover_url: toHttps(
-            (v.imageLinks && (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail)) || ''
-          ),
+          cover_url: toHttps(bestCoverUrl(v.imageLinks, GOOGLE_COVER_KEYS)),
           source: 'google-books',
           genre,
           fiction_type: fictionType,
@@ -544,7 +560,7 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Google Books lookup failed:', err.message);
   }
- 
+
   // --- Open Library fallback ---
   try {
     const res = await fetch(
@@ -565,7 +581,7 @@ async function lookupBook(isbn) {
           published_date: entry.publish_date || '',
           page_count: entry.number_of_pages || null,
           description: '',
-          cover_url: toHttps((entry.cover && (entry.cover.medium || entry.cover.small)) || ''),
+          cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
           source: 'open-library',
           genre,
           fiction_type: fictionType,
@@ -575,27 +591,27 @@ async function lookupBook(isbn) {
   } catch (err) {
     console.error('Open Library lookup failed:', err.message);
   }
- 
+
   return null;
 }
- 
+
 // ---------- API routes ----------
- 
+
 // Scan (or manually enter) an ISBN. Looks up metadata and saves it into the
 // given library ("personal" or "school", defaults to "personal").
 app.post('/api/scan', async (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn);
   const library = cleanLibrary(req.body.library);
- 
+
   if (!isValidIsbn(isbn)) {
     return res.status(400).json({ error: `"${req.body.isbn}" doesn't look like a valid ISBN.` });
   }
- 
+
   const existing = findByIsbnStmt.get(isbn);
   if (existing) {
     return res.status(200).json({ book: getBookOrNull(existing.id), duplicate: true });
   }
- 
+
   const meta = await lookupBook(isbn);
   if (!meta) {
     return res.status(404).json({
@@ -603,7 +619,7 @@ app.post('/api/scan', async (req, res) => {
       isbn,
     });
   }
- 
+
   const record = {
     isbn,
     title: meta.title,
@@ -618,12 +634,112 @@ app.post('/api/scan', async (req, res) => {
     fiction_type: meta.fiction_type || 'Unknown',
     library,
   };
- 
+
   insertStmt.run(record);
   const saved = getBookOrNull(findByIsbnStmt.get(isbn).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
- 
+
+// Look up a book's metadata WITHOUT saving it. This is what "batch" scanning
+// uses: each scan stages a book in a list the user reviews, and nothing is
+// written to the database until they commit the whole batch (see
+// /api/scan/batch below). Single-scan mode still uses /api/scan, which looks
+// up and saves in one step.
+app.post('/api/lookup', async (req, res) => {
+  const isbn = normalizeIsbn(req.body.isbn);
+
+  if (!isValidIsbn(isbn)) {
+    return res.status(400).json({ error: `"${req.body.isbn}" doesn't look like a valid ISBN.` });
+  }
+
+  const existing = findByIsbnStmt.get(isbn);
+  if (existing) {
+    return res.status(200).json({ isbn, duplicate: true, book: getBookOrNull(existing.id) });
+  }
+
+  const meta = await lookupBook(isbn);
+  if (!meta) {
+    return res.status(404).json({
+      error: `No book found for ISBN ${isbn}. You can add it manually instead.`,
+      isbn,
+    });
+  }
+
+  res.status(200).json({ isbn, duplicate: false, meta });
+});
+
+// Commit a whole batch of staged books at once. Takes the metadata already
+// fetched by /api/lookup so we don't hit the external lookup APIs a second
+// time for every book. Duplicates are skipped rather than failing the batch,
+// so one already-owned book can't block the other nineteen.
+app.post('/api/scan/batch', (req, res) => {
+  const library = cleanLibrary(req.body.library);
+  const incoming = Array.isArray(req.body.books) ? req.body.books : [];
+
+  if (!incoming.length) {
+    return res.status(400).json({ error: 'No books were sent in this batch.' });
+  }
+
+  const results = [];
+  const seen = new Set();
+
+  for (const entry of incoming) {
+    const isbn = normalizeIsbn(entry && entry.isbn);
+
+    if (!isValidIsbn(isbn)) {
+      results.push({ isbn: (entry && entry.isbn) || '', status: 'invalid' });
+      continue;
+    }
+    // Guard against the same book appearing twice within one batch (easy to
+    // do by double-scanning) — the first one wins, the rest are duplicates.
+    if (seen.has(isbn)) {
+      results.push({ isbn, status: 'duplicate', title: entry.title || '' });
+      continue;
+    }
+    seen.add(isbn);
+
+    const existing = findByIsbnStmt.get(isbn);
+    if (existing) {
+      results.push({ isbn, status: 'duplicate', title: existing.title });
+      continue;
+    }
+
+    try {
+      insertStmt.run({
+        isbn,
+        title: entry.title || 'Untitled',
+        authors: entry.authors || '',
+        publisher: entry.publisher || '',
+        published_date: entry.published_date || '',
+        page_count: entry.page_count || null,
+        description: entry.description || '',
+        cover_url: entry.cover_url || '',
+        source: entry.source || 'batch-scan',
+        genre: entry.genre || null,
+        fiction_type: entry.fiction_type || 'Unknown',
+        library,
+      });
+      const savedRow = findByIsbnStmt.get(isbn);
+      results.push({
+        isbn,
+        status: 'added',
+        title: entry.title || 'Untitled',
+        book: savedRow ? getBookOrNull(savedRow.id) : null,
+      });
+    } catch (err) {
+      console.error('Batch insert failed for', isbn, err.message);
+      results.push({ isbn, status: 'failed', title: entry.title || '' });
+    }
+  }
+
+  res.status(201).json({
+    results,
+    added: results.filter((r) => r.status === 'added').length,
+    duplicates: results.filter((r) => r.status === 'duplicate').length,
+    failed: results.filter((r) => r.status === 'failed' || r.status === 'invalid').length,
+  });
+});
+
 // Manually add a book (used when lookup fails or for records with no barcode).
 app.post('/api/books', (req, res) => {
   const isbn = normalizeIsbn(req.body.isbn) || `manual-${Date.now()}`;
@@ -650,7 +766,7 @@ app.post('/api/books', (req, res) => {
   const saved = getBookOrNull(findByIsbnStmt.get(isbn).id);
   res.status(201).json({ book: saved, duplicate: false });
 });
- 
+
 // List / search / filter a library.
 // Query params: library ("personal" | "school"), q (text search),
 // status ("unread" | "reading" | "read"), shelf (shelf id), tag (tag name),
@@ -662,17 +778,17 @@ app.get('/api/books', (req, res) => {
   const tag = (req.query.tag || '').trim();
   const genre = (req.query.genre || '').trim();
   const library = cleanLibrary(req.query.library);
- 
+
   res.json(listBooks({ q, status, shelfId, tag, genre, library }));
 });
- 
+
 // Remove a book.
 app.delete('/api/books/:id', (req, res) => {
   const info = deleteStmt.run(req.params.id);
   if (info.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
- 
+
 // Check a book out to a borrower. Also opens a new checkout_history row —
 // the log of every borrow (used for "who's borrowed this and when").
 app.post('/api/books/:id/checkout', (req, res) => {
@@ -684,12 +800,12 @@ app.post('/api/books/:id/checkout', (req, res) => {
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const dueAt = (req.body.due_at || '').trim() || null;
- 
+
   checkoutStmt.run(borrower, dueAt, req.params.id);
   insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Return a checked-out book. Closes out the open checkout_history row.
 app.post('/api/books/:id/checkin', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
@@ -702,15 +818,15 @@ app.post('/api/books/:id/checkin', (req, res) => {
   if (openEntry) returnCheckoutHistoryStmt.run(new Date().toISOString(), openEntry.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Borrower / checkout history ----------
- 
+
 // Manually log a past borrow (backfilling one that predates this feature, or
 // one that never went through the live checkout/checkin flow).
 app.post('/api/books/:id/checkout-history', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
- 
+
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -729,18 +845,18 @@ app.post('/api/books/:id/checkout-history', (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
- 
+
   insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating);
   res.status(201).json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Edit a checkout_history entry — dates, the borrower's notes, or their rating.
 app.post('/api/books/:id/checkout-history/:historyId', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const entry = findCheckoutHistoryStmt.get(req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
- 
+
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   const checkedOutAt = (req.body.checked_out_at || '').trim();
@@ -759,22 +875,22 @@ app.post('/api/books/:id/checkout-history/:historyId', (req, res) => {
   if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
- 
+
   updateCheckoutHistoryStmt.run(borrower, checkedOutAt, returnedAt, notes, rating, req.params.historyId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Delete a checkout_history entry (e.g. logged by mistake).
 app.delete('/api/books/:id/checkout-history/:historyId', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const entry = findCheckoutHistoryStmt.get(req.params.historyId, req.params.id);
   if (!entry) return res.status(404).json({ error: 'Checkout entry not found' });
- 
+
   deleteCheckoutHistoryStmt.run(req.params.historyId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Set a book's reading status: unread / reading / read.
 // Moving into "reading" records a start date. Moving from "reading" into
 // "read" closes out a reading_sessions row (start date, finish date, and
@@ -784,16 +900,16 @@ app.delete('/api/books/:id/checkout-history/:historyId', (req, res) => {
 app.post('/api/books/:id/status', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
- 
+
   const status = req.body.status;
   if (!['unread', 'reading', 'read'].includes(status)) {
     return res.status(400).json({ error: 'status must be unread, reading, or read.' });
   }
- 
+
   if (status === book.reading_status) {
     return res.json({ book: getBookOrNull(req.params.id) });
   }
- 
+
   if (status === 'reading') {
     setReadingStatusStmt.run('reading', todayStr(), req.params.id);
   } else if (status === 'read') {
@@ -807,13 +923,13 @@ app.post('/api/books/:id/status', (req, res) => {
     // back to unread — clears any in-progress start date without logging a session
     setReadingStatusStmt.run('unread', null, req.params.id);
   }
- 
+
   // Keep the legacy is_read flag in sync for any old data paths.
   db.prepare('UPDATE books SET is_read = ? WHERE id = ?').run(status === 'read' ? 1 : 0, req.params.id);
- 
+
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Edit the start date of a book currently marked "Reading" — in case the
 // user forgot to flip the toggle on the day they actually started.
 app.post('/api/books/:id/reading-started', (req, res) => {
@@ -832,7 +948,7 @@ app.post('/api/books/:id/reading-started', (req, res) => {
   setReadingStartedStmt.run(startedAt, req.params.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Edit a completed reading session's start/finish dates (e.g. correcting a
 // mistake) — recomputes its duration. Works on any past session, not just
 // the most recent one.
@@ -841,7 +957,7 @@ app.post('/api/books/:id/sessions/:sessionId', (req, res) => {
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const session = findSessionStmt.get(req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
- 
+
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -853,19 +969,19 @@ app.post('/api/books/:id/sessions/:sessionId', (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
- 
+
   const duration = daysBetween(startedAt, finishedAt);
   updateSessionStmt.run(startedAt, finishedAt, duration, req.params.sessionId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Log an additional reading session by hand — for backfilling a re-read (or
 // any past read that was never tracked through the status toggle). A book
 // can accumulate any number of these over time.
 app.post('/api/books/:id/sessions', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
- 
+
   const startedAt = (req.body.started_at || '').trim();
   const finishedAt = (req.body.finished_at || '').trim();
   if (!isValidDateStr(startedAt) || !isValidDateStr(finishedAt)) {
@@ -877,23 +993,23 @@ app.post('/api/books/:id/sessions', (req, res) => {
   if (finishedAt > todayStr()) {
     return res.status(400).json({ error: 'The finish date can’t be in the future.' });
   }
- 
+
   const duration = daysBetween(startedAt, finishedAt);
   insertSessionStmt.run(req.params.id, startedAt, finishedAt, duration);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Delete a logged reading session (e.g. one added by mistake).
 app.delete('/api/books/:id/sessions/:sessionId', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const session = findSessionStmt.get(req.params.sessionId, req.params.id);
   if (!session) return res.status(404).json({ error: 'Reading session not found' });
- 
+
   deleteSessionStmt.run(req.params.sessionId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Rate a book (1-5 stars, or null to clear).
 app.post('/api/books/:id/rating', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
@@ -905,7 +1021,7 @@ app.post('/api/books/:id/rating', (req, res) => {
   setRatingStmt.run(rating, req.params.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Save free-form notes/comments about a book.
 app.post('/api/books/:id/notes', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
@@ -913,7 +1029,7 @@ app.post('/api/books/:id/notes', (req, res) => {
   setNotesStmt.run((req.body.notes || '').toString(), req.params.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Manually set/override a book's genre + fiction/nonfiction classification.
 app.post('/api/books/:id/genre', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
@@ -925,7 +1041,7 @@ app.post('/api/books/:id/genre', (req, res) => {
   setGenreStmt.run(genre, fictionType, req.params.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Replace (or clear) a book's cover image — either a pasted image URL or a
 // data: URL from an uploaded file (the client downsizes it before sending).
 app.post('/api/books/:id/cover', (req, res) => {
@@ -938,34 +1054,34 @@ app.post('/api/books/:id/cover', (req, res) => {
   setCoverStmt.run(coverUrl || null, req.params.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Shelves ----------
- 
+
 // List all shelves in a library, with how many books are on each.
 app.get('/api/shelves', (req, res) => {
   res.json(listShelvesStmt.all(cleanLibrary(req.query.library)));
 });
- 
+
 // Create a new (empty) shelf in a library.
 app.post('/api/shelves', (req, res) => {
   const name = (req.body.name || '').trim();
   const library = cleanLibrary(req.body.library);
   if (!name) return res.status(400).json({ error: 'A shelf name is required.' });
- 
+
   const existing = findShelfByNameStmt.get(name, library);
   if (existing) return res.status(200).json({ shelf: existing, duplicate: true });
- 
+
   const info = insertShelfStmt.run(name, library);
   res.status(201).json({ shelf: findShelfByIdStmt.get(info.lastInsertRowid), duplicate: false });
 });
- 
+
 // Delete a shelf (books on it are untouched, just un-shelved).
 app.delete('/api/shelves/:id', (req, res) => {
   const info = deleteShelfStmt.run(req.params.id);
   if (info.changes === 0) return res.status(404).json({ error: 'Not found' });
   res.status(204).end();
 });
- 
+
 // Add a book to a shelf.
 app.post('/api/books/:id/shelves', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
@@ -973,25 +1089,25 @@ app.post('/api/books/:id/shelves', (req, res) => {
   const shelfId = Number(req.body.shelf_id);
   const shelf = findShelfByIdStmt.get(shelfId);
   if (!shelf) return res.status(404).json({ error: 'Shelf not found' });
- 
+
   addBookToShelfStmt.run(req.params.id, shelfId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Remove a book from a shelf.
 app.delete('/api/books/:id/shelves/:shelfId', (req, res) => {
   if (!findByIdStmt.get(req.params.id)) return res.status(404).json({ error: 'Book not found' });
   removeBookFromShelfStmt.run(req.params.id, req.params.shelfId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Tags ----------
- 
+
 // List all tags in a library, with how many books use each.
 app.get('/api/tags', (req, res) => {
   res.json(listTagsStmt.all(cleanLibrary(req.query.library)));
 });
- 
+
 // Add a tag to a book (creates the tag if it doesn't exist yet, scoped to
 // the book's own library).
 app.post('/api/books/:id/tags', (req, res) => {
@@ -999,49 +1115,49 @@ app.post('/api/books/:id/tags', (req, res) => {
   if (!book) return res.status(404).json({ error: 'Book not found' });
   const tag = findOrCreateTag(req.body.tag || '', book.library);
   if (!tag) return res.status(400).json({ error: 'A tag name is required.' });
- 
+
   addBookTagStmt.run(req.params.id, tag.id);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // Remove a tag from a book.
 app.delete('/api/books/:id/tags/:tagId', (req, res) => {
   if (!findByIdStmt.get(req.params.id)) return res.status(404).json({ error: 'Book not found' });
   removeBookTagStmt.run(req.params.id, req.params.tagId);
   res.json({ book: getBookOrNull(req.params.id) });
 });
- 
+
 // ---------- Genres ----------
- 
+
 app.get('/api/genres', (req, res) => {
   const lib = cleanLibrary(req.query.library);
   res.json(lib === 'all' ? listGenresAllLibrariesStmt.all() : listGenresStmt.all(lib));
 });
- 
+
 // ---------- Libraries ----------
- 
+
 // List every library, each with how many books it holds — for the "Select
 // Library" pickers (Libraries page, Add a Book, Checkout) and the "Add new
 // library" flow.
 app.get('/api/libraries', (req, res) => {
   res.json(listLibrariesWithCounts());
 });
- 
+
 // Create a new library. The slug is derived from the name and guaranteed
 // unique (appending "-2", "-3", … on a collision).
 app.post('/api/libraries', (req, res) => {
   const name = (req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'A library name is required.' });
   if (name.length > 60) return res.status(400).json({ error: 'That name is too long.' });
- 
+
   const icon = (req.body.icon || '').trim().slice(0, 4) || '📚';
   const slug = uniqueLibrarySlug(name);
   const sortOrder = ((maxLibrarySortOrderStmt.get().m) || 0) + 1;
- 
+
   insertLibraryStmt.run(slug, name, icon, sortOrder);
   res.status(201).json({ library: findLibraryBySlugStmt.get(slug) });
 });
- 
+
 // Look up a book by ISBN within one library — used by Checkout's
 // scan-to-find (the library is already chosen there, so there's no
 // duplicate-library ambiguity the way there is on Add a Book).
@@ -1054,27 +1170,27 @@ app.get('/api/books/by-isbn/:isbn', (req, res) => {
   }
   res.json({ book: getBookOrNull(book.id) });
 });
- 
+
 // ---------- Home dashboard ----------
- 
+
 app.get('/api/home-summary', (req, res) => {
   // Each section's library filter is independent (defaults to "all" —
   // across every library — when not given), while the KPI tiles up top
   // always reflect the whole collection regardless of either filter.
   const readingLib = req.query.readingLib ? cleanLibrary(req.query.readingLib) : 'all';
   const addedLib = req.query.addedLib ? cleanLibrary(req.query.addedLib) : 'all';
- 
+
   const totalBooks = db.prepare('SELECT COUNT(*) AS n FROM books').get().n;
   const currentlyReading = db.prepare(`SELECT COUNT(*) AS n FROM books WHERE reading_status = 'reading'`).get().n;
   const checkedOut = db.prepare(`SELECT COUNT(*) AS n FROM books WHERE status = 'checked_out'`).get().n;
   const totalLibraries = db.prepare('SELECT COUNT(*) AS n FROM libraries').get().n;
- 
+
   const recentlyAdded = (
     addedLib === 'all'
       ? db.prepare('SELECT * FROM books ORDER BY added_at DESC LIMIT 8').all()
       : db.prepare('SELECT * FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 8').all(addedLib)
   ).map(hydrateBook);
- 
+
   const currentlyReadingBooks = (
     readingLib === 'all'
       ? db.prepare(`SELECT * FROM books WHERE reading_status = 'reading' ORDER BY reading_started_at DESC LIMIT 8`).all()
@@ -1082,16 +1198,16 @@ app.get('/api/home-summary', (req, res) => {
           .prepare(`SELECT * FROM books WHERE reading_status = 'reading' AND library = ? ORDER BY reading_started_at DESC LIMIT 8`)
           .all(readingLib)
   ).map(hydrateBook);
- 
+
   res.json({ totalBooks, currentlyReading, checkedOut, totalLibraries, recentlyAdded, currentlyReadingBooks });
 });
- 
+
 // ---------- Reading Stats ----------
- 
+
 // Pace buckets, in pages/day. Same thresholds used everywhere pace is bucketed.
 const PACE_FAST_MIN = 40; // pages/day and above = fast
 const PACE_MODERATE_MIN = 15; // pages/day and above (below fast) = moderate
- 
+
 function paceBucket(pages, durationDays) {
   if (!pages || pages <= 0) return 'unknown';
   const effectiveDays = Math.max(1, durationDays);
@@ -1100,14 +1216,14 @@ function paceBucket(pages, durationDays) {
   if (pace >= PACE_MODERATE_MIN) return 'moderate';
   return 'slow';
 }
- 
+
 function pageLengthBucket(pages) {
   if (!pages || pages <= 0) return 'unknown';
   if (pages < 300) return 'under300';
   if (pages < 500) return '300to499';
   return '500plus';
 }
- 
+
 // Fetch every completed reading session for one library, joined with the
 // book's current metadata (tags/genre/authors/page_count), optionally
 // restricted to a finished_at date range.
@@ -1136,21 +1252,21 @@ function completedSessions({ from, to, library } = {}) {
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY rs.finished_at ASC';
   const sessions = db.prepare(sql).all(...params);
- 
+
   const tagStmt = db.prepare(`
     SELECT t.name FROM tags t JOIN book_tags bt ON bt.tag_id = t.id WHERE bt.book_id = ?
   `);
   return sessions.map((s) => ({ ...s, tags: tagStmt.all(s.book_id).map((t) => t.name) }));
 }
- 
+
 function buildStats({ from, to, library } = {}) {
   const sessions = completedSessions({ from, to, library });
- 
+
   const totals = {
     booksRead: sessions.length,
     pagesRead: sessions.reduce((sum, s) => sum + (s.page_count || 0), 0),
   };
- 
+
   // Books & pages by tag (top 12, rest folded into "Other").
   const tagMap = new Map();
   for (const s of sessions) {
@@ -1168,22 +1284,22 @@ function buildStats({ from, to, library } = {}) {
     byTagDropped = byTag.length - 12;
     byTag = byTag.slice(0, 12);
   }
- 
+
   // Pace buckets.
   const pace = { slow: 0, moderate: 0, fast: 0, unknown: 0 };
   for (const s of sessions) pace[paceBucket(s.page_count, s.duration_days)] += 1;
- 
+
   // Page-length buckets.
   const pageLength = { under300: 0, '300to499': 0, '500plus': 0, unknown: 0 };
   for (const s of sessions) pageLength[pageLengthBucket(s.page_count)] += 1;
- 
+
   // Fiction vs nonfiction.
   const fictionType = { Fiction: 0, Nonfiction: 0, Unknown: 0 };
   for (const s of sessions) {
     const key = ['Fiction', 'Nonfiction'].includes(s.fiction_type) ? s.fiction_type : 'Unknown';
     fictionType[key] += 1;
   }
- 
+
   // Books per genre.
   const genreMap = new Map();
   for (const s of sessions) {
@@ -1193,7 +1309,7 @@ function buildStats({ from, to, library } = {}) {
   const byGenre = [...genreMap.entries()]
     .map(([genre, count]) => ({ genre, count }))
     .sort((a, b) => b.count - a.count);
- 
+
   // Top authors (top 10).
   const authorMap = new Map();
   for (const s of sessions) {
@@ -1205,7 +1321,7 @@ function buildStats({ from, to, library } = {}) {
     .sort((a, b) => b.count - a.count);
   const topAuthorsDropped = Math.max(0, topAuthors.length - 10);
   topAuthors = topAuthors.slice(0, 10);
- 
+
   // Books & pages read over time (by month).
   const monthMap = new Map();
   for (const s of sessions) {
@@ -1216,7 +1332,7 @@ function buildStats({ from, to, library } = {}) {
     monthMap.set(month, cur);
   }
   const overTime = [...monthMap.values()].sort((a, b) => a.month.localeCompare(b.month));
- 
+
   // Ratings — all-time, not date-scoped (a rating has no date of its own).
   const lib = cleanLibrary(library);
   const ratedBooks =
@@ -1230,7 +1346,7 @@ function buildStats({ from, to, library } = {}) {
   const avgRating = ratedBooks.length
     ? ratedBooks.reduce((sum, b) => sum + b.rating, 0) / ratedBooks.length
     : null;
- 
+
   return {
     range: { from: from || null, to: to || null },
     totals: { ...totals, avgRating, ratedCount: ratedBooks.length },
@@ -1246,13 +1362,13 @@ function buildStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
- 
+
 app.get('/api/stats', (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
   res.json(buildStats({ from, to, library: req.query.library }));
 });
- 
+
 // Years that have at least one completed reading session in a library (or
 // every library, for "all"), for the Wrapped picker.
 app.get('/api/stats/years', (req, res) => {
@@ -1267,7 +1383,7 @@ app.get('/api/stats/years', (req, res) => {
           .all(lib);
   res.json(rows.map((r) => Number(r.year)));
 });
- 
+
 // A single year's "Wrapped" summary, plus a year-by-year comparison series
 // across every year that has data (so years can be compared side by side).
 app.get('/api/stats/wrapped', (req, res) => {
@@ -1276,12 +1392,12 @@ app.get('/api/stats/wrapped', (req, res) => {
   if (!year || !/^\d{4}$/.test(year)) {
     return res.status(400).json({ error: 'A 4-digit year is required.' });
   }
- 
+
   const yearStats = buildStats({ from: `${year}-01-01`, to: `${year}-12-31`, library });
- 
+
   const topGenre = yearStats.byGenre[0] || null;
   const topAuthor = yearStats.topAuthors[0] || null;
- 
+
   const yearSessions = completedSessions({ from: `${year}-01-01`, to: `${year}-12-31`, library });
   let fastestBook = null;
   let longestBook = null;
@@ -1296,7 +1412,7 @@ app.get('/api/stats/wrapped', (req, res) => {
       }
     }
   }
- 
+
   const allYearsRows =
     library === 'all'
       ? db
@@ -1311,7 +1427,7 @@ app.get('/api/stats/wrapped', (req, res) => {
              FROM reading_sessions rs JOIN books b ON b.id = rs.book_id WHERE b.library = ? GROUP BY year ORDER BY year ASC`
           )
           .all(library);
- 
+
   res.json({
     year: Number(year),
     totals: yearStats.totals,
@@ -1323,10 +1439,10 @@ app.get('/api/stats/wrapped', (req, res) => {
     allYears: allYearsRows.map((r) => ({ year: Number(r.year), books: r.books, pages: r.pages })),
   });
 });
- 
+
 // ---------- Checkout / borrower stats (mirrors Reading Stats, but for who's
 // borrowed what — powers the "Reading Stats" tab on the Checkout page) ----------
- 
+
 function buildCheckoutStats({ from, to, library } = {}) {
   const lib = cleanLibrary(library);
   const where = [];
@@ -1352,11 +1468,11 @@ function buildCheckoutStats({ from, to, library } = {}) {
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY ch.checked_out_at ASC';
   const entries = db.prepare(sql).all(...params);
- 
+
   const totalCheckouts = entries.length;
   const distinctBorrowers = new Set(entries.map((e) => e.borrower.toLowerCase())).size;
   const currentlyOut = entries.filter((e) => !e.returned_at).length;
- 
+
   const borrowerMap = new Map();
   for (const e of entries) {
     const key = e.borrower.trim();
@@ -1367,7 +1483,7 @@ function buildCheckoutStats({ from, to, library } = {}) {
   let topBorrowers = [...borrowerMap.values()].sort((a, b) => b.count - a.count);
   const topBorrowersDropped = Math.max(0, topBorrowers.length - 10);
   topBorrowers = topBorrowers.slice(0, 10);
- 
+
   const bookMap = new Map();
   for (const e of entries) {
     const cur = bookMap.get(e.book_id) || { book_id: e.book_id, title: e.title, authors: e.authors, count: 0 };
@@ -1377,18 +1493,18 @@ function buildCheckoutStats({ from, to, library } = {}) {
   let mostBorrowedBooks = [...bookMap.values()].sort((a, b) => b.count - a.count);
   const mostBorrowedBooksDropped = Math.max(0, mostBorrowedBooks.length - 10);
   mostBorrowedBooks = mostBorrowedBooks.slice(0, 10);
- 
+
   const monthMap = new Map();
   for (const e of entries) {
     const month = e.checked_out_at.slice(0, 7);
     monthMap.set(month, (monthMap.get(month) || 0) + 1);
   }
   const overTime = [...monthMap.entries()].map(([month, count]) => ({ month, count })).sort((a, b) => a.month.localeCompare(b.month));
- 
+
   const rated = entries.filter((e) => e.rating !== null && e.rating !== undefined);
   const ratingDistribution = [1, 2, 3, 4, 5].map((r) => ({ rating: r, count: rated.filter((e) => e.rating === r).length }));
   const avgRating = rated.length ? rated.reduce((sum, e) => sum + e.rating, 0) / rated.length : null;
- 
+
   return {
     range: { from: from || null, to: to || null },
     totals: { totalCheckouts, distinctBorrowers, currentlyOut, avgRating, ratedCount: rated.length },
@@ -1400,13 +1516,13 @@ function buildCheckoutStats({ from, to, library } = {}) {
     ratingDistribution,
   };
 }
- 
+
 app.get('/api/checkout-stats', (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
   res.json(buildCheckoutStats({ from, to, library: req.query.library }));
 });
- 
+
 app.listen(PORT, () => {
   console.log(`📚 Personal library server running at http://localhost:${PORT}`);
 });

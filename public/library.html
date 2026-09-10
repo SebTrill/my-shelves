@@ -103,6 +103,17 @@
           </div>
         </div>
 
+        <div class="scan-mode-row">
+          <span class="scan-mode-label">Add books</span>
+          <div class="segmented" id="scan-mode">
+            <button class="seg-btn active" data-mode="single" type="button">One at a time</button>
+            <button class="seg-btn" data-mode="batch" type="button">In a batch</button>
+          </div>
+          <span class="scan-mode-hint" id="scan-mode-hint">
+            Each scan is looked up and added to your library right away.
+          </span>
+        </div>
+
         <div class="scan-row">
           <input
             id="hardware-input"
@@ -247,6 +258,29 @@
 
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>
+
+<!-- Batch scanning tray: pops up as soon as the first book is scanned in
+     batch mode and stays out of the way while scanning continues (it never
+     takes keyboard focus, so a handheld scanner keeps typing into the scan
+     box behind it). Nothing here is saved until "Add all" is clicked. -->
+<div class="batch-tray" id="batch-tray" hidden>
+  <div class="batch-tray-header">
+    <div>
+      <div class="batch-tray-title">Batch in progress</div>
+      <div class="batch-tray-subtitle" id="batch-tray-subtitle">0 books staged</div>
+    </div>
+    <button class="batch-tray-collapse" id="batch-tray-collapse" type="button" title="Hide list">▾</button>
+  </div>
+
+  <div class="batch-tray-list" id="batch-tray-list"></div>
+
+  <div class="batch-tray-status" id="batch-tray-status"></div>
+
+  <div class="batch-tray-footer">
+    <button class="primary" id="batch-add-all" type="button">Add all</button>
+    <button class="ghost-btn" id="batch-clear" type="button">Clear</button>
+  </div>
+</div>
 
 <div id="book-modal" class="modal-overlay">
   <div class="modal">

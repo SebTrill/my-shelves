@@ -507,11 +507,231 @@ main {
   padding: 3px 10px;
 }
 
+/* Designated "Scan a barcode" section on the Add a Book tab — a visually
+   distinct, bordered zone (as opposed to the hardware-input box just sitting
+   bare on the page) so scanning reads as its own clear step, separate from
+   the "add manually" fallback below it. */
+.scan-card {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--gold) 7%, var(--surface));
+  padding: 18px 18px 14px;
+  margin-top: 6px;
+}
+
+.scan-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.scan-card-icon {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.scan-card-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.scan-card-subtitle {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* Single vs batch mode switch inside the scan card. */
+.scan-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.scan-mode-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.scan-mode-hint {
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--muted);
+  flex: 1;
+  min-width: 200px;
+}
+
 .scan-row {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* ---------- Batch scanning tray ---------- */
+/* Floats above the page while a batch is being built. Deliberately never
+   takes focus, so a handheld scanner keeps typing into the scan box. */
+.batch-tray {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+  width: min(380px, calc(100vw - 36px));
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.batch-tray-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--gold) 16%, var(--surface));
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.batch-tray-title {
+  font-family: "Playfair Display", Georgia, serif;
+  font-weight: 700;
+  font-size: 0.98rem;
+  color: var(--ink);
+}
+
+.batch-tray-subtitle {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.batch-tray-collapse {
+  border: none;
+  background: transparent;
+  padding: 2px 8px;
+  font-size: 1rem;
+  color: var(--muted);
+  line-height: 1;
+}
+
+.batch-tray-list {
+  max-height: min(46vh, 380px);
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.batch-tray.collapsed .batch-tray-list,
+.batch-tray.collapsed .batch-tray-status,
+.batch-tray.collapsed .batch-tray-footer {
+  display: none;
+}
+
+.batch-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+}
+
+.batch-item + .batch-item {
+  border-top: 1px solid color-mix(in srgb, var(--line-strong) 45%, transparent);
+}
+
+.batch-item-cover {
+  width: 34px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--line-strong) 25%, var(--surface));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.batch-item-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.batch-item-cover-blank { font-size: 1rem; opacity: 0.55; }
+
+.batch-item-info { flex: 1; min-width: 0; }
+
+.batch-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-item-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-item-isbn {
+  font-size: 0.72rem;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.batch-item-remove {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 6px;
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.batch-item-remove:hover { color: var(--danger); }
+
+.batch-tray-status {
+  padding: 0 14px;
+  font-size: 0.8rem;
+  font-style: italic;
+  min-height: 0;
+}
+
+.batch-tray-status:not(:empty) { padding: 8px 14px 0; }
+.batch-tray-status.ok { color: var(--green); font-weight: 600; }
+.batch-tray-status.err { color: var(--danger); }
+.batch-tray-status.pending { color: var(--muted); }
+
+.batch-tray-footer {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.batch-tray-footer .primary { flex: 1; }
+
+@media (max-width: 600px) {
+  .batch-tray {
+    right: 10px;
+    left: 10px;
+    bottom: 10px;
+    width: auto;
+  }
 }
 
 #hardware-input {
@@ -577,16 +797,16 @@ button:disabled { opacity: 0.5; cursor: default; }
   box-shadow: 0 0 0 2px var(--gold) inset;
 }
 
-#status {
+#status, #add-status {
   min-height: 22px;
   margin-top: 10px;
   font-size: 0.9rem;
   font-style: italic;
 }
 
-#status.ok { color: var(--green); font-weight: 600; }
-#status.err { color: var(--danger); }
-#status.pending { color: var(--muted); }
+#status.ok, #add-status.ok { color: var(--green); font-weight: 600; }
+#status.err, #add-status.err { color: var(--danger); }
+#status.pending, #add-status.pending { color: var(--muted); }
 
 .library-header {
   display: flex;
@@ -1683,7 +1903,9 @@ details.manual summary {
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  max-width: 560px;
+  /* Widened from 560px so the larger cover in the header doesn't crowd the
+     title/author block beside it. */
+  max-width: 620px;
   width: 100%;
   max-height: 88vh;
   overflow-y: auto;
@@ -1705,12 +1927,12 @@ details.manual summary {
   z-index: 1;
 }
 
-/* ---------- Modal: compact header (small cover thumbnail + title) ---------- */
+/* ---------- Modal: header with a large cover + title ---------- */
 .modal-header {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 24px 46px 14px 22px;
+  gap: 20px;
+  padding: 26px 46px 18px 22px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1720,41 +1942,56 @@ details.manual summary {
 }
 
 .modal-cover {
-  width: 56px;
+  width: 165px;
   aspect-ratio: 2 / 3;
   background: var(--cover-placeholder) center/cover no-repeat;
-  border-radius: 5px;
+  border-radius: 6px;
   border: 1px solid var(--line-strong);
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   font-family: "Playfair Display", Georgia, serif;
-  font-size: 0.55rem;
+  font-size: 0.95rem;
+  line-height: 1.3;
   color: var(--muted);
-  padding: 3px;
+  padding: 10px;
   overflow: hidden;
 }
 
 .modal-cover-edit-btn {
   position: absolute;
-  bottom: -6px;
-  right: -6px;
-  width: 22px;
-  height: 22px;
+  bottom: -8px;
+  right: -8px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   padding: 0;
-  font-size: 0.72rem;
+  font-size: 0.9rem;
   background: var(--gold);
   color: var(--on-accent);
   border: 2px solid var(--panel);
+}
+
+/* On a narrow screen the big cover and the title would fight for width, so
+   stack them instead of squeezing both. */
+@media (max-width: 520px) {
+  .modal-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 26px 22px 18px;
+  }
+
+  .modal-cover { width: 150px; }
 }
 
 .modal-header-info { flex: 1; min-width: 0; }
 
 .modal-header-info h3 {
   font-family: "Playfair Display", Georgia, serif;
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   color: var(--accent-ink);
   margin: 0 0 2px;
   line-height: 1.25;
