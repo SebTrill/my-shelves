@@ -39,7 +39,17 @@
 </nav>
 
 <main>
-  <section class="panel">
+  <!-- Library chooser: shown first whenever no specific library has been
+       picked yet (no ?lib= in the URL, or one that no longer exists), so the
+       page never has to fall back on guessing a default library that may not
+       exist. Skipped automatically when there's only one library to choose. -->
+  <section class="panel" id="checkout-library-picker" hidden>
+    <h2><span class="card-label">Circulation</span>Which library?</h2>
+    <p class="hint">Pick the library you're checking books out of — scanning and lending are always scoped to one library.</p>
+    <div class="library-gallery" id="checkout-library-gallery"></div>
+  </section>
+
+  <section class="panel" id="checkout-main" hidden>
     <div class="library-select-row" id="library-select-row"></div>
 
     <nav class="hub-tabs" id="checkout-hub-tabs">

@@ -577,6 +577,11 @@ main {
 /* ---------- Batch scanning tray ---------- */
 /* Floats above the page while a batch is being built. Deliberately never
    takes focus, so a handheld scanner keeps typing into the scan box. */
+/* `display: flex` below outranks the browser's built-in `[hidden]` rule, so
+   the attribute has to be honoured explicitly — without this the tray stays
+   on screen forever no matter what the JS sets. */
+.batch-tray[hidden] { display: none; }
+
 .batch-tray {
   position: fixed;
   right: 18px;
@@ -616,14 +621,24 @@ main {
   margin-top: 2px;
 }
 
-.batch-tray-collapse {
+.batch-tray-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.batch-tray-icon-btn {
   border: none;
   background: transparent;
-  padding: 2px 8px;
-  font-size: 1rem;
+  padding: 4px 8px;
+  font-size: 0.95rem;
   color: var(--muted);
   line-height: 1;
 }
+
+.batch-tray-icon-btn:hover { color: var(--ink); }
+.batch-tray-close:hover { color: var(--danger); }
 
 .batch-tray-list {
   max-height: min(46vh, 380px);
@@ -1323,6 +1338,19 @@ details.manual summary {
   color: var(--accent-ink);
 }
 
+/* Sends you back to the Check Out page's full library chooser. */
+.library-select-chip.change-library {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.checkout-picker-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
 .add-library-form {
   display: flex;
   align-items: center;
@@ -1903,14 +1931,18 @@ details.manual summary {
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  /* Widened from 560px so the larger cover in the header doesn't crowd the
-     title/author block beside it. */
-  max-width: 620px;
+  /* Widened from 560px to fit the cover column beside the details. */
+  max-width: 790px;
   width: 100%;
   max-height: 88vh;
   overflow-y: auto;
   position: relative;
   box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.5);
+  /* Two columns: cover on the left, details on the right. See the
+     `.modal-header { display: contents }` note below. */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
 }
 
 .modal-close {
@@ -1927,67 +1959,105 @@ details.manual summary {
   z-index: 1;
 }
 
-/* ---------- Modal: header with a large cover + title ---------- */
-.modal-header {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 26px 46px 18px 22px;
-  border-bottom: 1px solid var(--line);
-}
+/* ---------- Modal: two columns — big cover on the left, everything else on
+   the right.
+
+   `.modal` is the grid, and `.modal-header` is set to `display: contents` so
+   its two children (the cover and the title block) become direct grid items.
+   That's what lets the cover sit in its own full-height left column without
+   restructuring the modal markup, which is duplicated across all four pages
+   that embed it (home, library, checkout, shelf). ---------- */
+.modal-header { display: contents; }
 
 .modal-cover-wrap {
   position: relative;
-  flex-shrink: 0;
+  grid-column: 1;
+  /* Span every row the right-hand column generates. An explicit span is used
+     rather than `1 / -1` because these rows are implicit, and `-1` would
+     resolve against the (empty) explicit grid and collapse to one row. */
+  grid-row: 1 / span 99;
+  align-self: start;
+  padding: 26px 4px 24px 24px;
 }
 
 .modal-cover {
-  width: 165px;
+  width: 230px;
   aspect-ratio: 2 / 3;
   background: var(--cover-placeholder) center/cover no-repeat;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--line-strong);
-  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
   font-family: "Playfair Display", Georgia, serif;
-  font-size: 0.95rem;
+  font-size: 1.02rem;
   line-height: 1.3;
   color: var(--muted);
-  padding: 10px;
+  padding: 12px;
   overflow: hidden;
 }
 
 .modal-cover-edit-btn {
   position: absolute;
-  bottom: -8px;
-  right: -8px;
-  width: 30px;
-  height: 30px;
+  bottom: 16px;
+  right: -6px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   padding: 0;
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   background: var(--gold);
   color: var(--on-accent);
   border: 2px solid var(--panel);
 }
 
-/* On a narrow screen the big cover and the title would fight for width, so
-   stack them instead of squeezing both. */
-@media (max-width: 520px) {
+/* Everything that isn't the cover lives in the right-hand column. */
+.modal-header-info,
+.cover-edit-panel,
+.modal-tabs,
+.modal-body {
+  grid-column: 2;
+}
+
+/* Below the two-column breakpoint the cover and the details would each be too
+   narrow, so fall back to the original stacked layout. */
+@media (max-width: 640px) {
+  .modal {
+    display: block;
+  }
+
   .modal-header {
+    display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
+    gap: 14px;
     padding: 26px 22px 18px;
+    border-bottom: 1px solid var(--line);
   }
 
-  .modal-cover { width: 150px; }
+  .modal-cover-wrap {
+    padding: 0;
+    align-self: auto;
+  }
+
+  .modal-header-info { padding: 0; }
+
+  .modal-cover { width: 170px; }
+
+  .modal-cover-edit-btn { bottom: -8px; right: -8px; }
 }
 
-.modal-header-info { flex: 1; min-width: 0; }
+/* Padding lives here rather than on `.modal-header` because that element is
+   `display: contents` in the two-column layout and so paints nothing itself.
+   The generous right padding keeps the title clear of the ✕ close button. */
+.modal-header-info {
+  flex: 1;
+  min-width: 0;
+  padding: 30px 46px 16px 20px;
+}
 
 .modal-header-info h3 {
   font-family: "Playfair Display", Georgia, serif;
