@@ -77,6 +77,23 @@
         <select id="genre-filter" class="genre-filter-select">
           <option value="">All genres</option>
         </select>
+        <select id="grade-filter" class="toolbar-select">
+          <option value="">All grade levels</option>
+        </select>
+        <div class="lexile-range" title="Filter by Lexile measure">
+          <span class="lexile-range-label">Lexile</span>
+          <input id="lexile-min" type="number" min="0" step="10" placeholder="min" class="lexile-input" />
+          <span class="lexile-range-dash">-</span>
+          <input id="lexile-max" type="number" min="0" step="10" placeholder="max" class="lexile-input" />
+        </div>
+        <select id="sort-select" class="toolbar-select" title="Sort the list">
+          <option value="added_desc">Newest first</option>
+          <option value="added_asc">Oldest first</option>
+          <option value="title_asc">Title A-Z</option>
+          <option value="title_desc">Title Z-A</option>
+          <option value="author_asc">Author A-Z</option>
+          <option value="author_desc">Author Z-A</option>
+        </select>
       </div>
 
       <div class="library-count-row">
@@ -142,6 +159,36 @@
         <div id="add-status"></div>
       </div>
 
+      <!-- Applies to everything added from this tab - a single scan, a whole
+           batch, or the manual form below. Both default to "off": no shelf and
+           no reading level unless the user sets them. -->
+      <div class="add-options" id="add-options">
+        <div class="add-option-block">
+          <label class="add-option-label" for="add-shelf-select">Add to a bookshelf</label>
+          <select id="add-shelf-select" class="add-option-select">
+            <option value="">No bookshelf</option>
+          </select>
+          <span class="add-option-hint">Optional - books go straight into the library unless you pick a shelf.</span>
+        </div>
+
+        <div class="add-option-block">
+          <span class="add-option-label">Reading level</span>
+          <div class="reading-level-inputs">
+            <label class="reading-level-field">
+              <span>Lexile</span>
+              <input id="add-lexile" type="text" placeholder="e.g. 740L" autocomplete="off" maxlength="40" />
+            </label>
+            <label class="reading-level-field">
+              <span>Grade level</span>
+              <input id="add-grade" type="text" placeholder="e.g. 5 or 4-6" autocomplete="off" maxlength="40" />
+            </label>
+          </div>
+          <span class="add-option-hint">
+            Optional. Grade level is filled in automatically where a book's categories give it away - you can overwrite it.
+          </span>
+        </div>
+      </div>
+
       <details class="manual">
         <summary>Add a book manually (no barcode)</summary>
         <form id="manual-form" class="manual-form">
@@ -149,7 +196,9 @@
           <input name="title" placeholder="Title" required />
           <input name="authors" placeholder="Author(s)" />
           <input name="publisher" placeholder="Publisher" />
-          <input name="cover_url" class="full" placeholder="Cover image URL (optional)" />
+          <input name="page_count" type="number" min="0" placeholder="Page count (optional)" />
+          <input name="cover_url" placeholder="Cover image URL (optional)" />
+          <textarea name="description" class="full" rows="3" placeholder="Synopsis (optional)"></textarea>
           <button type="submit" class="primary">Add to library</button>
         </form>
       </details>
@@ -356,6 +405,38 @@
       </div>
 
       <div class="modal-tab-panel" data-modal-panel="details">
+        <!-- Book facts straight from the lookup: not editable here. -->
+        <div class="modal-section" id="modal-bookinfo-section">
+          <div class="modal-section-label">About this book</div>
+          <div class="book-facts" id="modal-book-facts"></div>
+          <div class="synopsis" id="modal-synopsis"></div>
+        </div>
+
+        <!-- Categories as the lookup API reported them - reference data, so
+             deliberately read-only. The editable equivalent is Genre below. -->
+        <div class="modal-section" id="modal-categories-section">
+          <div class="modal-section-label">
+            Categories
+            <span class="section-note">from the book's listing</span>
+          </div>
+          <div id="modal-categories" class="chip-list static-chips"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Reading level</div>
+          <div class="reading-level-edit">
+            <label class="reading-level-field">
+              <span>Lexile</span>
+              <input id="modal-lexile-input" type="text" placeholder="e.g. 740L" autocomplete="off" maxlength="40" />
+            </label>
+            <label class="reading-level-field">
+              <span>Grade level</span>
+              <input id="modal-grade-input" type="text" placeholder="e.g. 5 or 4-6" autocomplete="off" maxlength="40" />
+            </label>
+            <button id="modal-reading-level-save" type="button">Save</button>
+          </div>
+        </div>
+
         <div class="modal-section">
           <div class="modal-section-label">Genre</div>
           <div class="genre-edit-row">

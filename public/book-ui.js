@@ -68,7 +68,7 @@ function shelfRowBookCard(book) {
   `;
 }
 
-function buildBooksUrl(base, { q, status, shelfId, tag, genre, library } = {}) {
+function buildBooksUrl(base, { q, status, shelfId, tag, genre, library, grade, lexileMin, lexileMax, sort } = {}) {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
   if (status) params.set('status', status);
@@ -76,6 +76,10 @@ function buildBooksUrl(base, { q, status, shelfId, tag, genre, library } = {}) {
   if (tag) params.set('tag', tag);
   if (genre) params.set('genre', genre);
   if (library) params.set('library', library);
+  if (grade) params.set('grade', grade);
+  if (lexileMin) params.set('lexile_min', lexileMin);
+  if (lexileMax) params.set('lexile_max', lexileMax);
+  if (sort) params.set('sort', sort);
   const qs = params.toString();
   return qs ? `${base}?${qs}` : base;
 }
@@ -223,6 +227,14 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
   const modalNotesEl = document.getElementById('modal-notes');
   const modalNotesSaveBtn = document.getElementById('modal-notes-save');
 
+  const modalBookFactsEl = document.getElementById('modal-book-facts');
+  const modalSynopsisEl = document.getElementById('modal-synopsis');
+  const modalCategoriesEl = document.getElementById('modal-categories');
+  const modalCategoriesSection = document.getElementById('modal-categories-section');
+  const modalBookInfoSection = document.getElementById('modal-bookinfo-section');
+  const modalLexileInput = document.getElementById('modal-lexile-input');
+  const modalGradeInput = document.getElementById('modal-grade-input');
+  const modalReadingLevelSave = document.getElementById('modal-reading-level-save');
   const modalGenreInput = document.getElementById('modal-genre-input');
   const modalFictionType = document.getElementById('modal-fiction-type');
   const modalGenreSaveBtn = document.getElementById('modal-genre-save');
@@ -447,6 +459,45 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
 
     // Notes
     modalNotesEl.value = book.notes || '';
+
+    // About this book — page count and publication facts, then the synopsis.
+    const facts = [];
+    if (book.page_count) facts.push(`${book.page_count} pages`);
+    if (book.publisher) facts.push(escapeHtml(book.publisher));
+    if (book.published_date) facts.push(escapeHtml(book.published_date));
+    if (modalBookFactsEl) {
+      modalBookFactsEl.innerHTML = facts.length
+        ? facts.map((f) => `<span class="book-fact">${f}</span>`).join('')
+        : '';
+    }
+    if (modalSynopsisEl) {
+      // Google Books returns the synopsis as HTML; render it as text so no
+      // markup from the lookup ends up in the page.
+      const synopsis = (book.description || '').trim();
+      modalSynopsisEl.textContent = synopsis;
+      modalSynopsisEl.classList.toggle('empty-hint', !synopsis);
+      if (!synopsis) modalSynopsisEl.textContent = 'No synopsis available for this book.';
+    }
+    if (modalBookInfoSection) {
+      modalBookInfoSection.style.display = facts.length || (book.description || '').trim() ? '' : 'none';
+    }
+
+    // Categories exactly as the lookup reported them — read-only reference
+    // data, unlike the editable Genre field below.
+    if (modalCategoriesEl) {
+      const categories = (book.categories || '')
+        .split(',')
+        .map((c) => c.trim())
+        .filter(Boolean);
+      modalCategoriesEl.innerHTML = categories.length
+        ? categories.map((c) => `<span class="tag-chip static">${escapeHtml(c)}</span>`).join('')
+        : `<span class="empty-hint">No categories came back for this book.</span>`;
+      if (modalCategoriesSection) modalCategoriesSection.style.display = categories.length ? '' : 'none';
+    }
+
+    // Reading level (editable)
+    if (modalLexileInput) modalLexileInput.value = book.lexile || '';
+    if (modalGradeInput) modalGradeInput.value = book.grade_level || '';
 
     // Genre
     modalGenreInput.value = book.genre || '';
@@ -964,6 +1015,36 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
       modalGenreSaveBtn.disabled = false;
     }
   });
+
+  // Reading level — both fields save together, and clearing them is a valid
+  // edit (it wipes the stored values rather than being ignored).
+  if (modalReadingLevelSave) {
+    modalReadingLevelSave.addEventListener('click', async () => {
+      if (!currentModalBook) return;
+      modalReadingLevelSave.disabled = true;
+      try {
+        const res = await fetch(`/api/books/${currentModalBook.id}/reading-level`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lexile: modalLexileInput.value,
+            grade_level: modalGradeInput.value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showModalStatus(data.error || 'Could not save the reading level.', 'err');
+          return;
+        }
+        await refreshAfterChange(data.book);
+        showModalStatus('Reading level saved ✓', 'ok');
+      } catch (err) {
+        showModalStatus('Network error — is the server running?', 'err');
+      } finally {
+        modalReadingLevelSave.disabled = false;
+      }
+    });
+  }
 
   modalTagForm.addEventListener('submit', async (e) => {
     e.preventDefault();
