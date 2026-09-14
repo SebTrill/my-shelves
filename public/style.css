@@ -1750,7 +1750,11 @@ details.manual summary {
 }
 
 .tag-filter-select,
-.genre-filter-select {
+.genre-filter-select,
+/* Same look as the filter dropdowns, but deliberately NOT
+   `genre-filter-select` — that class is the hook fetchGenres() populates,
+   and anything carrying it gets its options replaced with the genre list. */
+.toolbar-select {
   padding: 8px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
@@ -3141,4 +3145,154 @@ details.manual summary {
 .due-time-input {
   font-family: "Lora", Georgia, serif;
   font-size: 0.85rem;
+}
+
+/* ---------- Add a Book: shelf + reading-level options ---------- */
+.add-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 28px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.add-option-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 230px;
+  flex: 1;
+}
+
+.add-option-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.add-option-select {
+  padding: 9px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: "Lora", Georgia, serif;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.add-option-hint {
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.reading-level-inputs,
+.reading-level-edit {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.reading-level-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.reading-level-field input {
+  width: 130px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-family: "Lora", Georgia, serif;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+/* ---------- Library toolbar: Lexile range ---------- */
+.lexile-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+.lexile-range-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.lexile-range-dash { color: var(--muted); }
+
+.lexile-input {
+  width: 62px;
+  border: none;
+  background: transparent;
+  font-family: "Lora", Georgia, serif;
+  font-size: 0.8rem;
+  color: var(--ink);
+  padding: 4px 2px;
+}
+
+.lexile-input:focus { outline: 1px solid var(--gold); border-radius: 4px; }
+
+/* ---------- Book modal: facts, synopsis, static categories ---------- */
+.book-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.book-fact {
+  font-size: 0.78rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+.synopsis {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink);
+  text-wrap: pretty;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.synopsis.empty-hint {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.section-note {
+  font-weight: 400;
+  font-style: italic;
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+  margin-left: 6px;
+}
+
+/* Categories are reference data from the lookup, so they get no remove
+   control and a flatter treatment than the editable tag chips. */
+.tag-chip.static {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  cursor: default;
 }

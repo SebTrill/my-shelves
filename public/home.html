@@ -204,6 +204,38 @@
       </div>
 
       <div class="modal-tab-panel" data-modal-panel="details">
+        <!-- Book facts straight from the lookup: not editable here. -->
+        <div class="modal-section" id="modal-bookinfo-section">
+          <div class="modal-section-label">About this book</div>
+          <div class="book-facts" id="modal-book-facts"></div>
+          <div class="synopsis" id="modal-synopsis"></div>
+        </div>
+
+        <!-- Categories as the lookup API reported them - reference data, so
+             deliberately read-only. The editable equivalent is Genre below. -->
+        <div class="modal-section" id="modal-categories-section">
+          <div class="modal-section-label">
+            Categories
+            <span class="section-note">from the book's listing</span>
+          </div>
+          <div id="modal-categories" class="chip-list static-chips"></div>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-section-label">Reading level</div>
+          <div class="reading-level-edit">
+            <label class="reading-level-field">
+              <span>Lexile</span>
+              <input id="modal-lexile-input" type="text" placeholder="e.g. 740L" autocomplete="off" maxlength="40" />
+            </label>
+            <label class="reading-level-field">
+              <span>Grade level</span>
+              <input id="modal-grade-input" type="text" placeholder="e.g. 5 or 4-6" autocomplete="off" maxlength="40" />
+            </label>
+            <button id="modal-reading-level-save" type="button">Save</button>
+          </div>
+        </div>
+
         <div class="modal-section">
           <div class="modal-section-label">Genre</div>
           <div class="genre-edit-row">

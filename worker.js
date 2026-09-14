@@ -159,8 +159,8 @@ async function listLibrariesWithCounts() {
 // so unlike server.js's named-parameter insert, this one takes a plain
 // ordered array of values (see the two call sites below).
 const INSERT_BOOK_SQL = `
-  INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, description, cover_url, source, genre, fiction_type, library)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, description, cover_url, source, genre, fiction_type, library, categories, lexile, grade_level)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 const FIND_BY_ISBN_SQL = 'SELECT * FROM books WHERE isbn = ?';
 const FIND_BY_ID_SQL = 'SELECT * FROM books WHERE id = ?';
@@ -300,7 +300,45 @@ async function findOrCreateTag(name, library) {
 // Build the (possibly filtered) list of books: text search, reading status,
 // shelf membership, tag, and/or genre — all combinable, scoped to a library
 // unless library is 'all' (every library at once).
-async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
+// Sort options for the library list. Whitelisted rather than interpolated
+// from the query string, since this goes straight into the ORDER BY clause.
+// NOCASE keeps "anderson" next to "Anderson" instead of after "Zweig", and
+// every option falls back to a stable secondary key.
+const BOOK_SORTS = {
+  added_desc: 'b.added_at DESC',
+  added_asc: 'b.added_at ASC',
+  title_asc: 'b.title COLLATE NOCASE ASC, b.added_at DESC',
+  title_desc: 'b.title COLLATE NOCASE DESC, b.added_at DESC',
+  author_asc: 'b.authors COLLATE NOCASE ASC, b.title COLLATE NOCASE ASC',
+  author_desc: 'b.authors COLLATE NOCASE DESC, b.title COLLATE NOCASE ASC',
+};
+
+// Lexile measures are text ("740L", "AD740L", "BR200L"), so comparing them
+// needs the digits pulled out. Returns null when there's no number to read.
+function lexileNumber(raw) {
+  const match = String(raw || '').match(/(\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+// The Lexile column is free text, so a numeric range filter has to read the
+// digits out of each value rather than let SQL compare strings. Books with no
+// Lexile recorded drop out of the list whenever a range is active — an
+// unmeasured book can't be said to fall inside one.
+function filterByLexile(rows, min, max) {
+  const lo = min === '' || min === undefined || min === null ? null : Number(min);
+  const hi = max === '' || max === undefined || max === null ? null : Number(max);
+  if (lo === null && hi === null) return rows;
+
+  return rows.filter((row) => {
+    const value = lexileNumber(row.lexile);
+    if (value === null) return false;
+    if (lo !== null && value < lo) return false;
+    if (hi !== null && value > hi) return false;
+    return true;
+  });
+}
+
+async function listBooks({ q, status, shelfId, tag, genre, library, gradeLevel, lexileMin, lexileMax, sort } = {}) {
   const lib = await cleanLibrary(library);
   const joins = [];
   const joinParams = [];
@@ -325,8 +363,10 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     }
   }
   if (q) {
-    where.push('(b.title LIKE ? OR b.authors LIKE ? OR b.isbn LIKE ? OR b.genre LIKE ?)');
-    whereParams.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+    where.push(
+      '(b.title LIKE ? OR b.authors LIKE ? OR b.isbn LIKE ? OR b.genre LIKE ? OR b.categories LIKE ? OR b.lexile LIKE ? OR b.grade_level LIKE ?)'
+    );
+    whereParams.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (status === 'read' || status === 'reading' || status === 'unread') {
     where.push('b.reading_status = ?');
@@ -337,11 +377,17 @@ async function listBooks({ q, status, shelfId, tag, genre, library } = {}) {
     whereParams.push(genre);
   }
 
+  if (gradeLevel) {
+    where.push('b.grade_level = ? COLLATE NOCASE');
+    whereParams.push(gradeLevel);
+  }
+
   let sql = 'SELECT DISTINCT b.* FROM books b ' + joins.join(' ');
   if (where.length) sql += ' WHERE ' + where.join(' AND ');
-  sql += ' ORDER BY b.added_at DESC';
+  sql += ' ORDER BY ' + (BOOK_SORTS[sort] || BOOK_SORTS.added_desc);
 
-  const rows = await dbAll(sql, ...joinParams, ...whereParams);
+  let rows = await dbAll(sql, ...joinParams, ...whereParams);
+  rows = filterByLexile(rows, lexileMin, lexileMax);
   return Promise.all(rows.map(hydrateBook));
 }
 
@@ -368,6 +414,56 @@ function daysBetween(startStr, endStr) {
   const start = new Date(startStr + 'T00:00:00Z');
   const end = new Date(endStr + 'T00:00:00Z');
   return Math.max(0, Math.round((end - start) / 86400000));
+}
+
+// The audience/reading-level bands the lookup APIs actually signal. There is
+// no free source of real Lexile measures (MetaMetrics licenses that data), so
+// nothing here ever invents one — the Lexile field is left for the user to
+// fill in. What the category strings DO support is a coarse, honest guess at
+// a grade band, offered as a pre-filled suggestion the user can overwrite.
+const GRADE_BAND_RULES = [
+  { test: /picture book|board book|beginning reader|early reader/i, grade: 'K-2' },
+  { test: /juvenile|middle grade|children/i, grade: '3-6' },
+  { test: /young adult|teen/i, grade: '7-12' },
+];
+
+function suggestGradeLevel(categoryList) {
+  const haystack = (categoryList || []).join(' ');
+  if (!haystack) return null;
+  for (const rule of GRADE_BAND_RULES) {
+    if (rule.test.test(haystack)) return rule.grade;
+  }
+  // Adult/general titles get no guess rather than a misleading one.
+  return null;
+}
+
+// Open Library's `jscmd=data` response carries no description at all. The
+// synopsis lives on the WORK record, one hop further: /isbn/<isbn>.json gives
+// an edition whose `works[0].key` points at /works/<id>.json, which has it.
+// Only ever called on the fallback path, so it costs nothing in the common
+// case where Google Books answered.
+async function fetchOpenLibrarySynopsis(isbn) {
+  try {
+    const edRes = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(isbn)}.json`);
+    if (!edRes.ok) return '';
+    const edition = await edRes.json();
+    const workKey = edition.works && edition.works[0] && edition.works[0].key;
+    if (!workKey) return '';
+
+    const workRes = await fetch(`https://openlibrary.org${workKey}.json`);
+    if (!workRes.ok) return '';
+    const work = await workRes.json();
+
+    // Open Library returns description either as a plain string or as
+    // { type: '/type/text', value: '...' } — both shapes are common.
+    const description = work.description;
+    if (typeof description === 'string') return description;
+    if (description && typeof description.value === 'string') return description.value;
+    return '';
+  } catch (err) {
+    console.error('Open Library synopsis lookup failed:', err.message);
+    return '';
+  }
 }
 
 // Guess a single genre label + fiction/nonfiction classification from the
@@ -438,6 +534,7 @@ async function lookupBook(isbn) {
       if (item && item.volumeInfo) {
         const v = item.volumeInfo;
         const { genre, fictionType } = deriveGenre(v.categories, null);
+        const categoryList = v.categories || [];
         return {
           title: v.title || 'Unknown title',
           authors: (v.authors || []).join(', ') || 'Unknown author',
@@ -449,6 +546,8 @@ async function lookupBook(isbn) {
           source: 'google-books',
           genre,
           fiction_type: fictionType,
+          categories: categoryList.join(', '),
+          grade_level: suggestGradeLevel(categoryList),
         };
       }
     }
@@ -474,11 +573,13 @@ async function lookupBook(isbn) {
           publisher: (entry.publishers || []).map((p) => p.name).join(', ') || '',
           published_date: entry.publish_date || '',
           page_count: entry.number_of_pages || null,
-          description: '',
+          description: await fetchOpenLibrarySynopsis(isbn),
           cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
           source: 'open-library',
           genre,
           fiction_type: fictionType,
+          categories: subjectNames.join(', '),
+          grade_level: suggestGradeLevel(subjectNames),
         };
       }
     }
@@ -487,6 +588,17 @@ async function lookupBook(isbn) {
   }
 
   return null;
+}
+
+// Optionally file a newly added book onto a bookshelf. Adding to a shelf is
+// opt-in — with no shelf_id the book simply lands in the library unshelved,
+// which is the default the Add a Book form ships with. The shelf must belong
+// to the same library the book went into.
+async function assignShelfOnAdd(bookId, shelfId, library) {
+  if (!bookId || !shelfId) return;
+  const shelf = await dbGet('SELECT * FROM shelves WHERE id = ?', shelfId);
+  if (!shelf || shelf.library !== library) return;
+  await dbRun(ADD_BOOK_TO_SHELF_SQL, bookId, shelfId);
 }
 
 // ---------- API routes ----------
@@ -525,9 +637,16 @@ app.post('/api/scan', async (req, res) => {
     meta.source,
     meta.genre || null,
     meta.fiction_type || 'Unknown',
-    library
+    library,
+    meta.categories || null,
+    // Anything the user typed into the reading-level fields wins over the
+    // grade band we guessed from the categories.
+    (req.body.lexile || '').trim() || null,
+    (req.body.grade_level || '').trim() || meta.grade_level || null
   );
-  const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
+  const savedRow = await dbGet(FIND_BY_ISBN_SQL, isbn);
+  await assignShelfOnAdd(savedRow && savedRow.id, req.body.shelf_id, library);
+  const saved = await getBookOrNull(savedRow.id);
   res.status(201).json({ book: saved, duplicate: false });
 });
 
@@ -609,9 +728,13 @@ app.post('/api/scan/batch', async (req, res) => {
         entry.source || 'batch-scan',
         entry.genre || null,
         entry.fiction_type || 'Unknown',
-        library
+        library,
+        entry.categories || null,
+        (entry.lexile || '').trim() || null,
+        (entry.grade_level || '').trim() || null
       );
       const savedRow = await dbGet(FIND_BY_ISBN_SQL, isbn);
+      await assignShelfOnAdd(savedRow && savedRow.id, req.body.shelf_id, library);
       results.push({
         isbn,
         status: 'added',
@@ -652,9 +775,14 @@ app.post('/api/books', async (req, res) => {
     'manual',
     req.body.genre || null,
     req.body.fiction_type || 'Unknown',
-    library
+    library,
+    req.body.categories || null,
+    (req.body.lexile || '').trim() || null,
+    (req.body.grade_level || '').trim() || null
   );
-  const saved = await getBookOrNull((await dbGet(FIND_BY_ISBN_SQL, isbn)).id);
+  const savedRow = await dbGet(FIND_BY_ISBN_SQL, isbn);
+  await assignShelfOnAdd(savedRow && savedRow.id, req.body.shelf_id, library);
+  const saved = await getBookOrNull(savedRow.id);
   res.status(201).json({ book: saved, duplicate: false });
 });
 
@@ -687,6 +815,20 @@ app.get('/api/export.xlsx', async (req, res) => {
   res.send(Buffer.from(bytes));
 });
 
+// Edit a book's reading level. Both fields are free text: Lexile measures
+// carry prefixes ("AD740L") and a grade level may be a band ("4-6"), so
+// neither is coerced to a number — they're stored as typed, trimmed.
+app.post('/api/books/:id/reading-level', async (req, res) => {
+  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+  if (!book) return res.status(404).json({ error: 'Not found' });
+
+  const lexile = (req.body.lexile || '').trim().slice(0, 40) || null;
+  const gradeLevel = (req.body.grade_level || '').trim().slice(0, 40) || null;
+
+  await dbRun('UPDATE books SET lexile = ?, grade_level = ? WHERE id = ?', lexile, gradeLevel, req.params.id);
+  res.json({ book: await getBookOrNull(req.params.id) });
+});
+
 app.get('/api/books', async (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
@@ -694,8 +836,12 @@ app.get('/api/books', async (req, res) => {
   const tag = (req.query.tag || '').trim();
   const genre = (req.query.genre || '').trim();
   const library = await cleanLibrary(req.query.library);
+  const gradeLevel = (req.query.grade || '').trim();
+  const lexileMin = (req.query.lexile_min || '').trim();
+  const lexileMax = (req.query.lexile_max || '').trim();
+  const sort = (req.query.sort || '').trim();
 
-  res.json(await listBooks({ q, status, shelfId, tag, genre, library }));
+  res.json(await listBooks({ q, status, shelfId, tag, genre, library, gradeLevel, lexileMin, lexileMax, sort }));
 });
 
 app.delete('/api/books/:id', async (req, res) => {

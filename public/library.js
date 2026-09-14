@@ -41,6 +41,9 @@ const tabButtons = document.querySelectorAll('.hub-tab-btn[data-tab]');
 const tabPanels = document.querySelectorAll('.hub-tab-panel[data-tab]');
 let statsInitialized = false;
 let addScannerInitialized = false;
+// Assigned when the Add tab initialises; lets activateTab refresh the shelf
+// dropdown on later visits without re-running the whole tab setup.
+let refreshAddShelfOptions = null;
 
 function currentTab() {
   const h = (location.hash || '').slice(1);
@@ -66,6 +69,8 @@ async function activateTab(name) {
     // manually before every scan, and a scan performed before that click is
     // silently lost.
     document.getElementById('hardware-input')?.focus();
+    // Shelves may have been created since this tab was last open.
+    if (typeof refreshAddShelfOptions === 'function') await refreshAddShelfOptions();
   }
   if (name === 'stats' && !statsInitialized) {
     statsInitialized = true;
@@ -92,6 +97,10 @@ const gridEl = document.getElementById('grid');
 const statusFilterEl = document.getElementById('status-filter');
 const tagFilterEl = document.getElementById('tag-filter');
 const genreFilterEl = document.getElementById('genre-filter');
+const gradeFilterEl = document.getElementById('grade-filter');
+const lexileMinEl = document.getElementById('lexile-min');
+const lexileMaxEl = document.getElementById('lexile-max');
+const sortSelectEl = document.getElementById('sort-select');
 
 const shelfBarEl = document.getElementById('shelf-bar');
 const addShelfBtn = document.getElementById('add-shelf-btn');
@@ -103,7 +112,8 @@ const shelvesOverviewEl = document.getElementById('shelves-overview');
 
 let libraryBooksCache = [];
 let shelfRowBooksById = {};
-let libraryFilters = { status: '', shelfId: null, tag: '', genre: '' };
+let libraryFilters = { status: '', shelfId: null, tag: '', genre: '', grade: '', lexileMin: '', lexileMax: '' };
+let librarySort = 'added_desc';
 
 const bookModal = initBookModal({
   library: () => CURRENT_LIBRARY,
@@ -125,11 +135,16 @@ async function loadBooks(query = '') {
     tag: libraryFilters.tag,
     genre: libraryFilters.genre,
     library: CURRENT_LIBRARY,
+    grade: libraryFilters.grade,
+    lexileMin: libraryFilters.lexileMin,
+    lexileMax: libraryFilters.lexileMax,
+    sort: librarySort,
   });
   const res = await fetch(url);
   const books = await res.json();
   libraryBooksCache = books;
 
+  renderGradeFilterOptions(books);
   countEl.textContent = `${books.length} book${books.length === 1 ? '' : 's'}`;
   gridEl.innerHTML = books.length
     ? books.map(bookCard).join('')
@@ -174,6 +189,55 @@ genreFilterEl.addEventListener('change', () => {
   libraryFilters.genre = genreFilterEl.value;
   loadBooks(searchEl.value);
 });
+
+gradeFilterEl.addEventListener('change', () => {
+  libraryFilters.grade = gradeFilterEl.value;
+  loadBooks(searchEl.value);
+});
+
+// Lexile bounds are debounced like the search box — typing "1000" shouldn't
+// fire a request per digit.
+let lexileDebounce;
+function onLexileChange() {
+  clearTimeout(lexileDebounce);
+  lexileDebounce = setTimeout(() => {
+    libraryFilters.lexileMin = lexileMinEl.value.trim();
+    libraryFilters.lexileMax = lexileMaxEl.value.trim();
+    loadBooks(searchEl.value);
+  }, 350);
+}
+lexileMinEl.addEventListener('input', onLexileChange);
+lexileMaxEl.addEventListener('input', onLexileChange);
+
+sortSelectEl.addEventListener('change', () => {
+  librarySort = sortSelectEl.value;
+  loadBooks(searchEl.value);
+});
+
+// The grade dropdown lists the bands actually in use in this library, so it
+// never offers a filter that comes back empty.
+//
+// Options ACCUMULATE rather than being rebuilt from each response: once a
+// grade filter is active the results only contain that grade, so rebuilding
+// from them would drop every other option and strand the user on their own
+// filter with no way to switch. The first load is unfiltered, so it seeds the
+// full set, and later loads only ever add newly-seen grades.
+const knownGrades = new Set();
+
+function renderGradeFilterOptions(books) {
+  const before = knownGrades.size;
+  books.forEach((b) => {
+    const grade = (b.grade_level || '').trim();
+    if (grade) knownGrades.add(grade);
+  });
+  if (knownGrades.size === before && gradeFilterEl.options.length > 1) return;
+
+  const present = [...knownGrades].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  gradeFilterEl.innerHTML =
+    '<option value="">All grade levels</option>' +
+    present.map((g) => `<option value="${escapeHtml(g)}">Grade ${escapeHtml(g)}</option>`).join('');
+  gradeFilterEl.value = libraryFilters.grade;
+}
 
 // ---------- Shelf bar (All Books tab) ----------
 function shelfDotColor(index) {
@@ -350,6 +414,10 @@ function initAddTab() {
   const cameraWrap = document.getElementById('camera-wrap');
   const manualForm = document.getElementById('manual-form');
 
+  const shelfSelect = document.getElementById('add-shelf-select');
+  const lexileInput = document.getElementById('add-lexile');
+  const gradeInput = document.getElementById('add-grade');
+
   const modeSwitch = document.getElementById('scan-mode');
   const modeHint = document.getElementById('scan-mode-hint');
   const tray = document.getElementById('batch-tray');
@@ -372,6 +440,41 @@ function initAddTab() {
     addStatusEl.textContent = message;
     addStatusEl.className = type;
   }
+
+  // Shelf + reading level chosen above the form, applied to whatever is being
+  // added. Every field is optional: an unset one is simply omitted, so a book
+  // added with nothing chosen behaves exactly as it did before these existed.
+  // Just the reading-level half of the add options, for per-book merging.
+  function readingLevelOverrides() {
+    const overrides = {};
+    if (lexileInput.value.trim()) overrides.lexile = lexileInput.value.trim();
+    if (gradeInput.value.trim()) overrides.grade_level = gradeInput.value.trim();
+    return overrides;
+  }
+
+  function addOptions() {
+    const options = {};
+    if (shelfSelect.value) options.shelf_id = Number(shelfSelect.value);
+    if (lexileInput.value.trim()) options.lexile = lexileInput.value.trim();
+    if (gradeInput.value.trim()) options.grade_level = gradeInput.value.trim();
+    return options;
+  }
+
+  // Keep the shelf dropdown in step with the library's shelves, including any
+  // created since the tab was last opened.
+  refreshAddShelfOptions = async function () {
+    await fetchShelves(CURRENT_LIBRARY);
+    const chosen = shelfSelect.value;
+    shelfSelect.innerHTML =
+      '<option value="">No bookshelf</option>' +
+      shelvesCache.map((sh) => `<option value="${sh.id}">${escapeHtml(sh.name)}</option>`).join('');
+    // Restore the previous pick when that shelf still exists.
+    if (chosen && shelvesCache.some((sh) => String(sh.id) === String(chosen))) {
+      shelfSelect.value = chosen;
+    }
+  };
+
+  refreshAddShelfOptions();
 
   function showTrayStatus(message, type = 'pending') {
     trayStatus.textContent = message;
@@ -481,7 +584,13 @@ function initAddTab() {
       const res = await fetch('/api/scan/batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ books: batch, library: CURRENT_LIBRARY }),
+        body: JSON.stringify({
+          // The form's reading level (when filled in) applies to the whole
+          // stack, overriding the per-book guess made at staging time.
+          books: batch.map((b) => ({ ...b, ...readingLevelOverrides() })),
+          library: CURRENT_LIBRARY,
+          ...addOptions(),
+        }),
       });
       const data = await res.json();
 
@@ -605,7 +714,7 @@ function initAddTab() {
       const res = await fetch('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isbn, library: CURRENT_LIBRARY }),
+        body: JSON.stringify({ isbn, library: CURRENT_LIBRARY, ...addOptions() }),
       });
       const data = await res.json();
 
@@ -650,6 +759,7 @@ function initAddTab() {
     const fd = new FormData(manualForm);
     const payload = Object.fromEntries(fd.entries());
     payload.library = CURRENT_LIBRARY;
+    Object.assign(payload, addOptions());
 
     showAddStatus('Adding book…', 'pending');
     try {
