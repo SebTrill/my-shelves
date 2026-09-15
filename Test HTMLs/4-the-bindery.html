@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>My Shelves — Direction 4: The Bindery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,900;1,500&family=Lora:ital,wght@0,400;0,600;1,400&family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cloth:      #3b2b2f;   /* book-cloth aubergine */
+    --cloth-lit:  #4c383c;
+    --board:      #6d2f2a;   /* half-bound leather */
+    --marble-a:   #7d3b2e;
+    --marble-b:   #2f4a52;
+    --marble-c:   #b98a3e;
+    --gilt:       #cba553;
+    --gilt-hi:    #eed69a;
+    --paper:      #f3ead6;   /* laid text block */
+    --paper-2:    #e6d9bd;
+    --ink:        #2b2019;
+    --ink-soft:   #6b5844;
+    --thread:     #9c6b4a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cloth);
+    color: var(--ink);
+    font-family: 'Lora', Georgia, serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+
+  /* ---------- mock switcher ---------- */
+  .mock-bar {
+    position: sticky; top: 0; z-index: 90;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 9px 16px; background: #211619; color: #cbb9a8;
+    font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: .08em;
+    border-bottom: 2px solid var(--gilt);
+  }
+  .mock-bar strong { color: var(--gilt-hi); font-weight: 700; }
+  .mock-bar button {
+    font: inherit; cursor: pointer; padding: 5px 13px; border-radius: 2px;
+    background: transparent; color: #cbb9a8; border: 1px solid #5a4348;
+  }
+  .mock-bar button.on { background: var(--gilt); border-color: var(--gilt); color: #2a1b10; font-weight: 700; }
+
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* ---------- the bound volume ---------- */
+  .volume {
+    max-width: 1220px; margin: 0 auto; padding: 0 16px 80px;
+  }
+
+  /* marbled endpaper band under the masthead */
+  .endpaper {
+    height: 86px; margin: 0 -16px 0;
+    background:
+      repeating-linear-gradient(74deg,
+        var(--marble-a) 0 9px, var(--marble-b) 9px 15px,
+        var(--marble-c) 15px 19px, #2b1d1a 19px 30px),
+      var(--marble-a);
+    filter: saturate(.85) contrast(1.05);
+    position: relative;
+    overflow: hidden;
+  }
+  .endpaper::after {
+    content: ''; position: absolute; inset: 0;
+    background:
+      repeating-radial-gradient(circle at 18% 130%, rgba(243,234,214,.22) 0 3px, transparent 3px 26px),
+      repeating-radial-gradient(circle at 72% -30%, rgba(20,12,10,.30) 0 4px, transparent 4px 34px);
+  }
+
+  /* the text block: cream paper page floating on the cloth case */
+  .textblock {
+    background:
+      repeating-linear-gradient(0deg, rgba(139,116,80,.045) 0 1px, transparent 1px 5px),
+      var(--paper);
+    border: 1px solid #c8b791;
+    border-top: 0;
+    box-shadow: 0 26px 60px rgba(0,0,0,.45), inset 0 0 90px rgba(160,130,88,.16);
+    padding: 34px 34px 46px;
+  }
+
+  /* ---------- masthead, stamped in gilt on the board ---------- */
+  .board {
+    margin: 0 -16px; padding: 30px 34px 26px;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 2px, transparent 2px 4px),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 2px, transparent 2px 4px),
+      var(--board);
+    border-bottom: 3px double var(--gilt);
+  }
+  .gilt-rule {
+    border: 1px solid rgba(203,165,83,.75);
+    outline: 1px solid rgba(203,165,83,.35); outline-offset: 4px;
+    padding: 18px 22px;
+    display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap;
+  }
+  .wordmark {
+    font-family: 'Cinzel', serif; font-weight: 700;
+    font-size: clamp(26px, 5vw, 42px); letter-spacing: .14em;
+    color: var(--gilt-hi); margin: 0; line-height: 1;
+    text-shadow: 0 1px 0 #7a5c22, 0 2px 3px rgba(0,0,0,.5);
+  }
+  .colophon {
+    font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: .22em;
+    color: rgba(238,214,154,.72); margin-left: auto; text-align: right; line-height: 1.7;
+  }
+
+  /* ---------- section heads ---------- */
+  .head {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    margin: 0 0 6px;
+  }
+  .head h2 {
+    font-family: 'Playfair Display', serif; font-weight: 900;
+    font-size: clamp(22px, 3.4vw, 32px); margin: 0; letter-spacing: -.01em;
+  }
+  .head .sub { color: var(--ink-soft); font-style: italic; font-size: 14px; }
+  .rule-orn {
+    display: flex; align-items: center; gap: 12px; color: var(--thread);
+    margin: 10px 0 26px; font-size: 13px;
+  }
+  .rule-orn::before, .rule-orn::after {
+    content: ''; height: 1px; background: linear-gradient(90deg, transparent, var(--thread), transparent);
+    flex: 1;
+  }
+
+  /* ---------- the ONE control strip (clutter fix) ---------- */
+  .ribbon {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 12px 14px; margin: 0 0 26px;
+    background: var(--paper-2);
+    border-left: 5px solid var(--board);
+    border-radius: 0 3px 3px 0;
+  }
+  .ribbon input[type=search] {
+    flex: 1 1 220px; min-width: 0; font: inherit; padding: 8px 12px;
+    border: 1px solid #bdaa85; border-radius: 2px;
+    background: #fbf6ea; color: var(--ink);
+  }
+  .tab {
+    font: inherit; font-size: 13px; cursor: pointer;
+    padding: 7px 14px; border-radius: 2px;
+    border: 1px solid #bdaa85; background: #fbf6ea; color: var(--ink-soft);
+  }
+  .tab.on { background: var(--board); border-color: var(--board); color: var(--gilt-hi); }
+  .tab.gilt { background: var(--gilt); border-color: #a8832f; color: #33240d; font-weight: 600; }
+  .ribbon .count {
+    font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: .16em;
+    color: var(--ink-soft); margin-left: auto;
+  }
+
+  /* ---------- the shelf of bound volumes ---------- */
+  .shelf {
+    display: grid; gap: 30px 22px;
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    padding-bottom: 20px;
+  }
+  .tome { position: relative; cursor: pointer; }
+  .case {
+    position: relative; aspect-ratio: 2/3; border-radius: 2px 5px 5px 2px;
+    overflow: hidden;
+    box-shadow: 0 10px 22px rgba(43,32,25,.36), 0 2px 0 rgba(255,255,255,.35);
+    transition: transform .22s ease, box-shadow .22s ease;
+  }
+  .tome:hover .case { transform: translateY(-7px) rotate(-.6deg); box-shadow: 0 20px 34px rgba(43,32,25,.46); }
+  /* the hinge + raised bands down the left edge = spine */
+  .case::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 17px;
+    background:
+      linear-gradient(90deg, rgba(0,0,0,.42), rgba(0,0,0,.05) 62%, rgba(255,255,255,.14));
+    z-index: 3;
+  }
+  .case::after {
+    content: ''; position: absolute; inset: 0; z-index: 2;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.055) 0 2px, transparent 2px 5px),
+      linear-gradient(120deg, rgba(255,255,255,.14), transparent 45%);
+    pointer-events: none;
+  }
+  .case img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cloth { position: absolute; inset: 0; display: grid; place-items: center; padding: 22px 16px 16px 26px; }
+  .cloth .t {
+    font-family: 'Cinzel', serif; font-weight: 700; text-align: center;
+    font-size: 15px; line-height: 1.34; letter-spacing: .05em; color: var(--gilt-hi);
+    text-shadow: 0 1px 0 rgba(0,0,0,.55);
+  }
+
+  /* gilt-stamped copy tally, top-right of the case */
+  .tally {
+    position: absolute; z-index: 4; top: 9px; right: 9px;
+    font-family: 'Cinzel', serif; font-size: 10px; letter-spacing: .1em;
+    padding: 4px 8px; border-radius: 2px;
+    background: rgba(28,18,14,.82); color: var(--gilt-hi);
+    border: 1px solid rgba(203,165,83,.6);
+  }
+  .tally.out { background: rgba(109,47,42,.92); color: #f6dcc9; border-color: #a8544a; }
+
+  /* bookmark ribbon = checked out */
+  .ribbon-mark {
+    position: absolute; z-index: 5; top: -4px; left: 34px; width: 16px; height: 52px;
+    background: linear-gradient(180deg, #8d2f28, #5e1c17);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+    box-shadow: 1px 1px 3px rgba(0,0,0,.4);
+  }
+
+  .plate { padding: 11px 4px 0; }
+  .plate .ti { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 16px; line-height: 1.26; }
+  .plate .au { font-style: italic; color: var(--ink-soft); font-size: 13.5px; margin-top: 2px; }
+  .plate .isbn { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: .09em; color: #96805f; margin-top: 4px; }
+  .plate .lv {
+    display: inline-flex; gap: 6px; margin-top: 7px;
+    font-family: 'Cinzel', serif; font-size: 10px; letter-spacing: .1em; color: var(--ink-soft);
+  }
+  .plate .lv span { border: 1px solid #c8b791; padding: 2px 6px; border-radius: 2px; background: #fbf6ea; }
+
+  /* ---------- checkout ledger-slips ---------- */
+  .slips { display: grid; gap: 14px; }
+  .slip {
+    display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    background: #fbf6ea; border: 1px solid #ccb994;
+    border-left: 6px solid var(--thread);
+    padding: 13px 16px; border-radius: 0 3px 3px 0;
+    box-shadow: 0 3px 10px rgba(43,32,25,.1);
+  }
+  .slip.late { border-left-color: #a5291f; background: #fbeee9; }
+  .slip .mini { width: 42px; height: 62px; border-radius: 1px; flex: none; box-shadow: 0 2px 5px rgba(0,0,0,.3); }
+  .slip .who { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 16px; }
+  .slip .bk { font-style: italic; color: var(--ink-soft); font-size: 14px; }
+  .slip .grow { flex: 1 1 200px; min-width: 0; }
+  .stamp {
+    font-family: 'Cinzel', serif; font-size: 11px; letter-spacing: .14em;
+    border: 2px solid var(--thread); color: var(--thread);
+    padding: 5px 10px; border-radius: 2px; transform: rotate(-3deg);
+  }
+  .stamp.late { border-color: #a5291f; color: #a5291f; }
+  .btn {
+    font: inherit; font-size: 13px; cursor: pointer; padding: 8px 15px;
+    border-radius: 2px; border: 1px solid var(--board);
+    background: var(--board); color: var(--gilt-hi);
+  }
+  .btn.ghost { background: transparent; color: var(--board); }
+
+  /* ---------- add / bindery bench ---------- */
+  .bench {
+    display: grid; gap: 22px;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  .station {
+    background: #fbf6ea; border: 1px solid #ccb994; border-radius: 3px;
+    padding: 22px; text-align: center;
+    box-shadow: inset 0 0 40px rgba(180,150,100,.12);
+  }
+  .station .glyph { font-size: 34px; line-height: 1; margin-bottom: 10px; }
+  .station h3 { font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: .14em; margin: 0 0 6px; }
+  .station p { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 14px; line-height: 1.55; }
+  .station.hot { border: 2px solid var(--gilt); box-shadow: 0 0 0 4px rgba(203,165,83,.14), inset 0 0 40px rgba(203,165,83,.14); }
+
+  .gather {
+    margin-top: 28px; border: 1px solid #ccb994; background: #fbf6ea; border-radius: 3px; overflow: hidden;
+  }
+  .gather .gh {
+    padding: 11px 16px; background: var(--board); color: var(--gilt-hi);
+    font-family: 'Cinzel', serif; font-size: 12px; letter-spacing: .16em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .grow-row {
+    display: flex; gap: 13px; align-items: center; flex-wrap: wrap;
+    padding: 12px 16px; border-bottom: 1px solid #e2d4b4;
+  }
+  .grow-row:last-child { border-bottom: 0; }
+  .grow-row .mini { width: 38px; height: 56px; border-radius: 1px; flex: none; }
+  .fld {
+    font: inherit; font-size: 13px; width: 78px; padding: 6px 8px;
+    border: 1px solid #c8b791; border-radius: 2px; background: #fffaf0;
+  }
+  .foot { display: flex; gap: 12px; flex-wrap: wrap; padding: 16px; background: var(--paper-2); }
+
+  table.strip { border-collapse: collapse; width: 100%; }
+  @media (max-width: 560px) { .textblock { padding: 22px 16px 34px; } .board { padding: 22px 16px; } }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <strong>Direction 4 · The Bindery</strong>
+  <button class="on" data-go="lib">Library</button>
+  <button data-go="out">Check Out</button>
+  <button data-go="add">Add</button>
+  <span style="margin-left:auto">cloth · gilt · marbled board</span>
+</div>
+
+<!-- ================= LIBRARY ================= -->
+<section class="screen on" id="lib">
+  <div class="volume">
+    <div class="board">
+      <div class="gilt-rule">
+        <h1 class="wordmark">My Shelves</h1>
+        <div class="colophon">Room 214 · Classroom Collection<br>Bound &amp; Catalogued MMXXVI</div>
+      </div>
+    </div>
+    <div class="endpaper"></div>
+    <div class="textblock">
+
+      <div class="head">
+        <h2>The Collection</h2>
+        <span class="sub">seven titles, nine copies</span>
+      </div>
+      <div class="rule-orn">❦</div>
+
+      <div class="ribbon">
+        <input type="search" placeholder="Search title, author, or ISBN…" />
+        <button class="tab on">All</button>
+        <button class="tab">On the shelf</button>
+        <button class="tab">Out</button>
+        <button class="tab gilt">Refine ▾</button>
+        <span class="count">A–Z BY AUTHOR</span>
+      </div>
+
+      <div class="shelf">
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">3 · 2 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#8a5a2b,#4a2d12)">
+              <div class="t">Holes</div>
+            </div>
+          </div>
+          <div class="ribbon-mark"></div>
+          <div class="plate">
+            <div class="ti">Holes</div>
+            <div class="au">Louis Sachar</div>
+            <div class="isbn">9780440414803</div>
+            <div class="lv"><span>660L</span><span>GR 5</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">2 · 2 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#2f4a52,#16262c)">
+              <div class="t">The Giver</div>
+            </div>
+          </div>
+          <div class="plate">
+            <div class="ti">The Giver</div>
+            <div class="au">Lois Lowry</div>
+            <div class="isbn">9780544336261</div>
+            <div class="lv"><span>760L</span><span>GR 6</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally out">1 · ALL OUT</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#6d2f2a,#331211)">
+              <div class="t">Bridge to<br>Terabithia</div>
+            </div>
+          </div>
+          <div class="ribbon-mark"></div>
+          <div class="plate">
+            <div class="ti">Bridge to Terabithia</div>
+            <div class="au">Katherine Paterson</div>
+            <div class="isbn">9780064401845</div>
+            <div class="lv"><span>810L</span><span>GR 5</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">4 · 3 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#4a6b52,#1d2f22)">
+              <div class="t">Wonder</div>
+            </div>
+          </div>
+          <div class="ribbon-mark"></div>
+          <div class="plate">
+            <div class="ti">Wonder</div>
+            <div class="au">R. J. Palacio</div>
+            <div class="isbn">9780375869020</div>
+            <div class="lv"><span>790L</span><span>GR 5</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">2 · 2 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#5c4a7a,#241b33)">
+              <div class="t">Number<br>the Stars</div>
+            </div>
+          </div>
+          <div class="plate">
+            <div class="ti">Number the Stars</div>
+            <div class="au">Lois Lowry</div>
+            <div class="isbn">9780547577098</div>
+            <div class="lv"><span>670L</span><span>GR 5</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">1 · 1 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#7a5a20,#3a2a0c)">
+              <div class="t">Hatchet</div>
+            </div>
+          </div>
+          <div class="plate">
+            <div class="ti">Hatchet</div>
+            <div class="au">Gary Paulsen</div>
+            <div class="isbn">9781416936473</div>
+            <div class="lv"><span>1020L</span><span>GR 6</span></div>
+          </div>
+        </div>
+
+        <div class="tome">
+          <div class="case">
+            <span class="tally">2 · 1 IN</span>
+            <div class="cloth" style="background:linear-gradient(150deg,#9a5230,#4a2114)">
+              <div class="t">Esperanza<br>Rising</div>
+            </div>
+          </div>
+          <div class="ribbon-mark"></div>
+          <div class="plate">
+            <div class="ti">Esperanza Rising</div>
+            <div class="au">Pam Muñoz Ryan</div>
+            <div class="isbn">9780439120425</div>
+            <div class="lv"><span>750L</span><span>GR 5</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CHECK OUT ================= -->
+<section class="screen" id="out">
+  <div class="volume">
+    <div class="board">
+      <div class="gilt-rule">
+        <h1 class="wordmark">Circulation</h1>
+        <div class="colophon">Room 214 · Day Book<br>Four volumes abroad</div>
+      </div>
+    </div>
+    <div class="endpaper"></div>
+    <div class="textblock">
+
+      <div class="head"><h2>Lend a Volume</h2><span class="sub">scan or search, then name the borrower</span></div>
+      <div class="rule-orn">❦</div>
+
+      <div class="ribbon">
+        <input type="search" placeholder="Scan barcode or type a title…" />
+        <button class="tab gilt">Lend</button>
+        <button class="tab">Return</button>
+        <span class="count">4 OUT · 1 OVERDUE</span>
+      </div>
+
+      <div class="head" style="margin-top:34px"><h2 style="font-size:20px">Overdue</h2></div>
+      <div class="rule-orn" style="margin:8px 0 16px"></div>
+      <div class="slips">
+        <div class="slip late">
+          <div class="mini" style="background:linear-gradient(150deg,#6d2f2a,#331211)"></div>
+          <div class="grow">
+            <div class="who">Marcus Webb</div>
+            <div class="bk">Bridge to Terabithia · copy 1 of 1</div>
+          </div>
+          <span class="stamp late">6 DAYS LATE</span>
+          <button class="btn">Mark returned</button>
+        </div>
+      </div>
+
+      <div class="head" style="margin-top:34px"><h2 style="font-size:20px">Out on Loan</h2></div>
+      <div class="rule-orn" style="margin:8px 0 16px"></div>
+      <div class="slips">
+        <div class="slip">
+          <div class="mini" style="background:linear-gradient(150deg,#8a5a2b,#4a2d12)"></div>
+          <div class="grow"><div class="who">Ava Chen</div><div class="bk">Holes · copy 1 of 3</div></div>
+          <span class="stamp">DUE SEP 22</span>
+          <button class="btn ghost">Mark returned</button>
+        </div>
+        <div class="slip">
+          <div class="mini" style="background:linear-gradient(150deg,#4a6b52,#1d2f22)"></div>
+          <div class="grow"><div class="who">Diego Ramos</div><div class="bk">Wonder · copy 2 of 4</div></div>
+          <span class="stamp">DUE TODAY 3:15 PM</span>
+          <button class="btn ghost">Mark returned</button>
+        </div>
+        <div class="slip">
+          <div class="mini" style="background:linear-gradient(150deg,#9a5230,#4a2114)"></div>
+          <div class="grow"><div class="who">Priya Nair</div><div class="bk">Esperanza Rising · copy 1 of 2</div></div>
+          <span class="stamp">DUE SEP 24</span>
+          <button class="btn ghost">Mark returned</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADD ================= -->
+<section class="screen" id="add">
+  <div class="volume">
+    <div class="board">
+      <div class="gilt-rule">
+        <h1 class="wordmark">The Bench</h1>
+        <div class="colophon">Room 214 · Accessions<br>Three gathered, unbound</div>
+      </div>
+    </div>
+    <div class="endpaper"></div>
+    <div class="textblock">
+
+      <div class="head"><h2>Bring in a Book</h2><span class="sub">one at a time, or a whole stack</span></div>
+      <div class="rule-orn">❦</div>
+
+      <div class="bench">
+        <div class="station hot">
+          <div class="glyph">▐▌▐│▌▐</div>
+          <h3>SCAN A BARCODE</h3>
+          <p>Handheld scanner is listening. Or tap to use the camera.</p>
+          <button class="btn">Use camera</button>
+        </div>
+        <div class="station">
+          <div class="glyph">⌨</div>
+          <h3>TYPE AN ISBN</h3>
+          <p>Thirteen digits from the back cover.</p>
+          <input class="fld" style="width:100%" placeholder="978…" />
+        </div>
+        <div class="station">
+          <div class="glyph">✎</div>
+          <h3>ENTER BY HAND</h3>
+          <p>For older books with no barcode at all.</p>
+          <button class="btn ghost">Blank record</button>
+        </div>
+      </div>
+
+      <div class="gather">
+        <div class="gh">GATHERING · 3 SIGNATURES <span style="margin-left:auto;font-size:11px">shelf: GRADE 5 ▾</span></div>
+        <div class="grow-row">
+          <div class="mini" style="background:linear-gradient(150deg,#4a6b52,#1d2f22)"></div>
+          <div style="flex:1 1 180px;min-width:0">
+            <div style="font-family:'Playfair Display',serif;font-weight:700">Maniac Magee</div>
+            <div style="font-style:italic;color:var(--ink-soft);font-size:13px">Jerry Spinelli · 9780316809061</div>
+          </div>
+          <input class="fld" value="820L" /><input class="fld" value="Gr 5" /><input class="fld" style="width:56px" value="2" title="copies" />
+          <button class="tab">✕</button>
+        </div>
+        <div class="grow-row">
+          <div class="mini" style="background:linear-gradient(150deg,#3f5a6b,#1b262d)"></div>
+          <div style="flex:1 1 180px;min-width:0">
+            <div style="font-family:'Playfair Display',serif;font-weight:700">The Westing Game</div>
+            <div style="font-style:italic;color:var(--ink-soft);font-size:13px">Ellen Raskin · 9780142401200</div>
+          </div>
+          <input class="fld" value="750L" /><input class="fld" value="Gr 6" /><input class="fld" style="width:56px" value="1" />
+          <button class="tab">✕</button>
+        </div>
+        <div class="grow-row">
+          <div class="mini" style="background:linear-gradient(150deg,#7a4a6b,#2d1a28)"></div>
+          <div style="flex:1 1 180px;min-width:0">
+            <div style="font-family:'Playfair Display',serif;font-weight:700">Frindle</div>
+            <div style="font-style:italic;color:var(--ink-soft);font-size:13px">Andrew Clements · 9780689818769</div>
+          </div>
+          <input class="fld" value="830L" /><input class="fld" value="Gr 4" /><input class="fld" style="width:56px" value="1" />
+          <button class="tab">✕</button>
+        </div>
+        <div class="foot">
+          <button class="btn">Bind all three into the collection</button>
+          <button class="btn ghost">Clear the bench</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.mock-bar button[data-go]').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mock-bar button[data-go]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === b.dataset.go));
+      window.scrollTo(0, 0);
+    });
+  });
+</script>
+</body>
+</html>

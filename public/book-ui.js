@@ -8,6 +8,63 @@ let genresCache = [];
 
 const STATUS_LABEL = { unread: '📕 Unread', reading: '📖 Reading', read: '✓ Read' };
 
+// ---------- Which view are we in? ----------
+// Two ways to look at a list of books: standing on a shelf as spines (the
+// default), or face-out as cards. The choice is the reader's and is
+// remembered, so every list on every page agrees.
+const BOOK_VIEW_KEY = 'myShelvesBookView';
+
+function bookView() {
+  try {
+    return localStorage.getItem(BOOK_VIEW_KEY) === 'cards' ? 'cards' : 'spines';
+  } catch (e) {
+    return 'spines';
+  }
+}
+
+function setBookView(view) {
+  const next = view === 'cards' ? 'cards' : 'spines';
+  try { localStorage.setItem(BOOK_VIEW_KEY, next); } catch (e) {}
+  document.querySelectorAll('[data-view-switch] .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === next);
+  });
+  if (typeof window.__onBookViewChange === 'function') window.__onBookViewChange(next);
+}
+
+// Renders a list of books into a container in whichever view is current.
+// Callers pass the empty-state wording they want; everything else is shared.
+function renderBookList(container, books, options = {}) {
+  if (!container) return;
+  const list = books || [];
+  const empty = options.emptyText || 'Nothing here yet.';
+  if (bookView() === 'spines' && window.Bookcase) {
+    container.classList.add('as-bookcase');
+    window.Bookcase.render(container, list, { emptyText: empty, removable: options.removable !== false });
+    return;
+  }
+  container.classList.remove('as-bookcase');
+  container.innerHTML = list.length
+    ? list.map(bookCard).join('')
+    : `<div class="empty">${escapeHtml(empty)}</div>`;
+}
+
+// Wires up a Spines / Cards switch and calls back when it changes.
+function initViewSwitch(el, onChange) {
+  if (!el) return;
+  el.dataset.viewSwitch = '';
+  el.innerHTML = `
+    <button type="button" class="seg-btn" data-view="spines" title="Show books as spines on a shelf">▊▍▊ Spines</button>
+    <button type="button" class="seg-btn" data-view="cards" title="Show books as cover cards">▦ Cards</button>`;
+  el.querySelectorAll('.seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === bookView());
+    btn.addEventListener('click', () => {
+      if (btn.dataset.view === bookView()) return;
+      setBookView(btn.dataset.view);
+      if (typeof onChange === 'function') onChange(bookView());
+    });
+  });
+}
+
 // ---------- Book card ----------
 function bookCard(book) {
   const outBadge =

@@ -349,9 +349,35 @@ function renderCheckoutLists() {
     ? checkedOut.map(checkedOutItem).join('')
     : `<div class="empty">Nothing checked out right now.</div>`;
 
-  availableListEl.innerHTML = available.length
-    ? available.map(availableItem).join('')
-    : `<div class="empty">No matching books.</div>`;
+  if (bookView() === 'spines' && window.Bookcase) {
+    // The shelf browses; the slip below it lends. Both live inside
+    // availableListEl, so every handler already bound there still applies.
+    const previous = availableListEl.querySelector('.lend-panel')?.dataset.id || '';
+    availableListEl.classList.add('as-bookcase');
+    availableListEl.innerHTML =
+      `<div class="available-case"></div>` +
+      `<div class="lend-panel" hidden></div>`;
+    renderBookList(availableListEl.querySelector('.available-case'), available, {
+      emptyText: 'No matching books.',
+      removable: false,
+    });
+    const still = available.find((b) => String(b.id) === String(previous));
+    if (still) openLendPanel(still);
+  } else {
+    availableListEl.classList.remove('as-bookcase');
+    availableListEl.innerHTML = available.length
+      ? available.map(availableItem).join('')
+      : `<div class="empty">No matching books.</div>`;
+  }
+}
+
+// Shows the lending slip for one book beneath the shelf.
+function openLendPanel(book) {
+  const panel = availableListEl.querySelector('.lend-panel');
+  if (!panel) return;
+  panel.dataset.id = book.id;
+  panel.innerHTML = availableItem(book);
+  panel.hidden = false;
 }
 
 async function loadCheckoutTab() {
@@ -476,6 +502,15 @@ availableListEl.addEventListener('click', (e) => {
   // Ignore clicks on the check-out form's own controls — only open the
   // modal for clicks elsewhere on the card (thumbnail, title, authors).
   if (e.target.closest('form')) return;
+
+  // In the shelf view a spine selects which book to lend.
+  const spine = e.target.closest('.book-spine');
+  if (spine) {
+    const book = checkoutBooksById[Number(spine.dataset.id)];
+    if (book) openLendPanel(book);
+    return;
+  }
+
   const item = e.target.closest('.checkout-item');
   if (item) {
     const book = checkoutBooksById[Number(item.dataset.id)];
@@ -496,6 +531,8 @@ availableListEl.addEventListener('change', (e) => {
   form.classList.toggle('is-temporary', box.checked);
   form.querySelector('button[type="submit"]').textContent = box.checked ? 'Check out for today' : 'Check Out';
 });
+
+initViewSwitch(document.getElementById('view-switch'), renderCheckoutLists);
 
 checkoutSearchEl.addEventListener('input', renderCheckoutLists);
 
