@@ -152,10 +152,20 @@ async function loadBooks(query = '') {
 }
 
 gridEl.addEventListener('click', async (e) => {
+  // In Select mode the whole card is a target for ticking, so nothing else
+  // on it should fire.
+  if (selectMode) {
+    const card = e.target.closest('.card');
+    if (!card) return;
+    const box = card.querySelector('.card-select-box');
+    if (box && e.target !== box) box.checked = !box.checked;
+    syncSelection();
+    return;
+  }
+
   const removeBtn = e.target.closest('.remove');
   if (removeBtn) {
-    await fetch(`/api/books/${removeBtn.dataset.id}`, { method: 'DELETE' });
-    await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+    await confirmAndRemove(removeBtn.dataset.id);
     return;
   }
 
@@ -163,6 +173,122 @@ gridEl.addEventListener('click', async (e) => {
   if (card) {
     const book = bookById(card.dataset.id);
     if (book) bookModal.open(book);
+  }
+});
+
+// Removing a book always asks first. When several copies are owned, the user
+// chooses between removing one copy and removing the title outright, since
+// those are very different actions behind the same ✕.
+async function confirmAndRemove(id) {
+  const book = bookById(id);
+  const title = (book && book.title) || 'this book';
+  const copies = Number(book && book.copies) || 1;
+
+  let scope = '';
+  if (copies > 1) {
+    const one = confirm(
+      `"${title}" — you have ${copies} copies.\n\n` +
+        `OK: remove ONE copy (leaving ${copies - 1}).\n` +
+        `Cancel: choose whether to remove all ${copies}.`
+    );
+    if (one) {
+      scope = '?scope=copy';
+    } else {
+      const all = confirm(`Remove "${title}" and all ${copies} copies from your library?`);
+      if (!all) return;
+    }
+  } else if (!confirm(`Remove "${title}" from your library?`)) {
+    return;
+  }
+
+  await fetch(`/api/books/${id}${scope}`, { method: 'DELETE' });
+  await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+}
+
+// ---------- Select mode ----------
+// Lets books be filed onto a shelf straight from the grid, without opening
+// each one's details.
+let selectMode = false;
+const selectModeBtn = document.getElementById('select-mode-btn');
+const selectBar = document.getElementById('select-bar');
+const selectBarCount = document.getElementById('select-bar-count');
+const selectBarStatus = document.getElementById('select-bar-status');
+const selectShelfEl = document.getElementById('select-shelf');
+
+function selectedIds() {
+  return [...gridEl.querySelectorAll('.card-select-box:checked')].map((b) => b.dataset.select);
+}
+
+function syncSelection() {
+  const n = selectedIds().length;
+  selectBarCount.textContent = `${n} selected`;
+  document.getElementById('select-add-shelf').disabled = n === 0 || !selectShelfEl.value;
+}
+
+async function setSelectMode(on) {
+  selectMode = on;
+  document.body.classList.toggle('select-mode', on);
+  selectBar.hidden = !on;
+  selectModeBtn.textContent = on ? '✕ Cancel select' : '☑ Select';
+  selectBarStatus.textContent = '';
+
+  if (on) {
+    await fetchShelves(CURRENT_LIBRARY);
+    selectShelfEl.innerHTML =
+      '<option value="">Choose a bookshelf…</option>' +
+      shelvesCache.map((sh) => `<option value="${sh.id}">${escapeHtml(sh.name)}</option>`).join('');
+  } else {
+    gridEl.querySelectorAll('.card-select-box').forEach((b) => (b.checked = false));
+  }
+  syncSelection();
+}
+
+selectModeBtn.addEventListener('click', () => setSelectMode(!selectMode));
+document.getElementById('select-cancel').addEventListener('click', () => setSelectMode(false));
+selectShelfEl.addEventListener('change', syncSelection);
+
+document.getElementById('select-all').addEventListener('click', () => {
+  const boxes = [...gridEl.querySelectorAll('.card-select-box')];
+  const allOn = boxes.every((b) => b.checked);
+  boxes.forEach((b) => (b.checked = !allOn));
+  syncSelection();
+});
+
+document.getElementById('select-add-shelf').addEventListener('click', async () => {
+  const ids = selectedIds();
+  const shelfId = selectShelfEl.value;
+  if (!ids.length || !shelfId) return;
+
+  const btn = document.getElementById('select-add-shelf');
+  btn.disabled = true;
+  selectBarStatus.textContent = `Filing ${ids.length} book${ids.length === 1 ? '' : 's'}…`;
+  selectBarStatus.className = 'select-bar-status pending';
+
+  try {
+    // One request per book — the shelf endpoint is per-book, and these are
+    // small batches done by hand.
+    const results = await Promise.all(
+      ids.map((id) =>
+        fetch(`/api/books/${id}/shelves`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shelf_id: Number(shelfId) }),
+        }).then((r) => r.ok)
+      )
+    );
+    const ok = results.filter(Boolean).length;
+    const shelfName = selectShelfEl.options[selectShelfEl.selectedIndex].text;
+    selectBarStatus.textContent = `Added ${ok} book${ok === 1 ? '' : 's'} to ${shelfName} ✓`;
+    selectBarStatus.className = 'select-bar-status ok';
+    showToast(`Added ${ok} book${ok === 1 ? '' : 's'} to ${shelfName}.`, 'ok', { duration: 4000 });
+    await Promise.all([loadBooks(searchEl.value), renderShelfBar()]);
+    gridEl.querySelectorAll('.card-select-box').forEach((b) => (b.checked = false));
+    syncSelection();
+  } catch (err) {
+    selectBarStatus.textContent = 'Could not file those books.';
+    selectBarStatus.className = 'select-bar-status err';
+  } finally {
+    btn.disabled = false;
   }
 });
 
