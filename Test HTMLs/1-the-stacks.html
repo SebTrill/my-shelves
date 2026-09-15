@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Shelves — Direction 1: The Stacks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;0,6..96,700;1,6..96,400&family=Archivo+Narrow:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ============================================================
+     DIRECTION 1 — THE STACKS
+     Books are spines on a shelf, seen edge-on. Density is the
+     point: ~60 spines occupy the space 12 cards used to. All
+     metadata moves into the pulled-out detail, so the nine-control
+     toolbar collapses to one find field plus an overflow menu.
+     ============================================================ */
+  :root {
+    --walnut:      #2a1d14;
+    --walnut-deep: #1a110b;
+    --shelf:       #3b2a1e;
+    --shelf-edge:  #55402f;
+    --oxblood:     #5c2018;
+    --brass:       #b08d4f;
+    --brass-bright:#d8b87a;
+    --bone:        #e8e0cf;
+    --bone-dim:    #a99e8a;
+    --ink:         #14100c;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--walnut-deep);
+    color: var(--bone);
+    font-family: "Archivo Narrow", system-ui, sans-serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* --- Mockup chrome (not part of the design) --- */
+  .mock-bar {
+    background: #000; color: #8a8377; font-size: 12px;
+    padding: 7px 16px; display: flex; gap: 16px; align-items: center;
+    letter-spacing: .06em; text-transform: uppercase;
+    border-bottom: 1px solid #241a12;
+  }
+  .mock-bar strong { color: var(--brass); font-weight: 600; }
+  .mock-bar button {
+    background: transparent; border: 1px solid #3a2e22; color: #8a8377;
+    font: inherit; padding: 4px 11px; border-radius: 2px; cursor: pointer;
+    letter-spacing: .06em;
+  }
+  .mock-bar button.on { background: var(--brass); border-color: var(--brass); color: #1a110b; font-weight: 700; }
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* --- Masthead --- */
+  header {
+    padding: 26px 32px 18px;
+    border-bottom: 1px solid #241a12;
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap;
+  }
+  .wordmark {
+    font-family: "Bodoni Moda", Georgia, serif;
+    font-size: 30px; font-weight: 700; letter-spacing: .01em;
+    color: var(--bone); margin: 0;
+  }
+  .wordmark em { font-style: italic; color: var(--brass); }
+  nav { display: flex; gap: 22px; }
+  nav a {
+    color: var(--bone-dim); text-decoration: none; font-size: 13px;
+    letter-spacing: .12em; text-transform: uppercase; padding-bottom: 3px;
+    border-bottom: 1px solid transparent;
+  }
+  nav a.here { color: var(--brass-bright); border-bottom-color: var(--brass); }
+  nav a:hover { color: var(--bone); }
+
+  /* --- The one-line control bar (replaces nine controls) --- */
+  .rail {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 32px; border-bottom: 1px solid #241a12;
+    flex-wrap: wrap;
+  }
+  .rail h2 {
+    font-family: "Bodoni Moda", Georgia, serif;
+    font-size: 19px; font-weight: 400; margin: 0; letter-spacing: .01em;
+  }
+  .tally { color: var(--bone-dim); font-size: 13px; letter-spacing: .04em; }
+  .find {
+    margin-left: auto; display: flex; align-items: center; gap: 8px;
+    background: #211710; border: 1px solid #3a2a1d; border-radius: 2px;
+    padding: 8px 12px; min-width: 240px;
+  }
+  .find input {
+    background: transparent; border: 0; color: var(--bone);
+    font: inherit; outline: none; width: 100%;
+  }
+  .find input::placeholder { color: #6f6455; }
+  .ghost {
+    background: transparent; border: 1px solid #3a2a1d; color: var(--bone-dim);
+    font: inherit; font-size: 13px; padding: 8px 13px; border-radius: 2px;
+    cursor: pointer; letter-spacing: .06em;
+  }
+  .ghost:hover { border-color: var(--brass); color: var(--brass-bright); }
+
+  /* --- Shelves --- */
+  .stacks { padding: 30px 32px 60px; }
+  .shelf { margin-bottom: 34px; }
+  .shelf-label {
+    font-size: 11px; letter-spacing: .2em; text-transform: uppercase;
+    color: var(--brass); margin-bottom: 9px;
+  }
+  .row {
+    display: flex; align-items: flex-end; gap: 3px;
+    padding: 0 10px 0;
+    min-height: 210px;
+  }
+  /* the shelf board itself */
+  .board {
+    height: 13px; border-radius: 1px;
+    background: linear-gradient(180deg, var(--shelf-edge), var(--shelf) 45%, #251a12);
+    box-shadow: 0 7px 16px -6px #000, inset 0 1px 0 #6b5238;
+  }
+
+  .spine {
+    position: relative;
+    width: 30px; height: 180px;
+    border-radius: 2px 2px 0 0;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: inset -3px 0 6px -2px rgba(0,0,0,.55), inset 2px 0 0 rgba(255,255,255,.07);
+    transition: transform .18s ease, box-shadow .18s ease;
+    flex-shrink: 0;
+  }
+  .spine:hover, .spine:focus-visible {
+    transform: translateY(-14px);
+    box-shadow: 0 12px 22px -8px #000, inset -3px 0 6px -2px rgba(0,0,0,.55);
+    outline: none;
+  }
+  .spine:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 2px; }
+  .spine span {
+    writing-mode: vertical-rl; transform: rotate(180deg);
+    font-size: 11px; letter-spacing: .05em; font-weight: 600;
+    white-space: nowrap; overflow: hidden;
+    max-height: 150px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  }
+  /* gilt bands near the head of the spine */
+  .spine::before {
+    content: ""; position: absolute; top: 15px; left: 4px; right: 4px;
+    height: 1px; background: var(--brass); opacity: .75;
+  }
+  .spine::after {
+    content: ""; position: absolute; top: 20px; left: 4px; right: 4px;
+    height: 1px; background: var(--brass); opacity: .45;
+  }
+  /* a spine that is fully lent out reads as a gap on the shelf */
+  .spine.out { opacity: .32; filter: saturate(.3); }
+  .spine.out::after { background: var(--oxblood); }
+
+  /* --- Pulled-out detail --- */
+  .pulled {
+    margin: 26px 32px 0; padding: 26px;
+    background: #1f150e; border: 1px solid #3a2a1d;
+    border-left: 4px solid var(--brass);
+    display: grid; grid-template-columns: 150px 1fr; gap: 26px;
+  }
+  .pulled .cover {
+    aspect-ratio: 2/3; border-radius: 2px;
+    background: linear-gradient(150deg, #6b3b2a, #2f1a12);
+    box-shadow: 0 10px 26px -10px #000;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Bodoni Moda", serif; font-size: 13px; text-align: center;
+    padding: 12px; color: var(--bone-dim);
+  }
+  .pulled h3 {
+    font-family: "Bodoni Moda", Georgia, serif; font-weight: 700;
+    font-size: 27px; margin: 0 0 3px; line-height: 1.15;
+  }
+  .byline { color: var(--bone-dim); font-style: italic; margin: 0 0 3px; }
+  .isbn { color: #6f6455; font-size: 12px; letter-spacing: .06em; margin: 0 0 16px; }
+  .facts { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .fact {
+    border: 1px solid #3f2f21; padding: 3px 10px; font-size: 12px;
+    letter-spacing: .05em; color: var(--bone-dim);
+  }
+  .fact.brass { border-color: var(--brass); color: var(--brass-bright); }
+  .synopsis { line-height: 1.6; max-width: 62ch; color: #cfc5b2; margin: 0 0 18px; }
+  .copies-strip { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .pip { width: 11px; height: 26px; border-radius: 1px; background: var(--brass); }
+  .pip.gone { background: transparent; border: 1px dashed #4a3827; }
+  .who { font-size: 13px; color: var(--bone-dim); }
+  .who b { color: var(--bone); font-weight: 600; }
+
+  /* --- Check Out screen --- */
+  .pane { padding: 26px 32px 60px; }
+  .alert {
+    border: 1px solid var(--oxblood); border-left: 4px solid var(--oxblood);
+    background: rgba(92,32,24,.18); padding: 16px 18px; margin-bottom: 26px;
+  }
+  .alert h3 {
+    font-family: "Bodoni Moda", serif; margin: 0 0 12px; font-size: 17px;
+    color: #e0a79c;
+  }
+  .loan {
+    display: flex; align-items: center; gap: 14px; padding: 11px 0;
+    border-top: 1px solid #2e2118;
+  }
+  .loan:first-of-type { border-top: 0; }
+  .loan .mini {
+    width: 30px; height: 44px; border-radius: 1px; flex-shrink: 0;
+    background: linear-gradient(150deg, #6b3b2a, #2f1a12);
+  }
+  .loan .grow { flex: 1; }
+  .loan .t { font-weight: 600; }
+  .loan .m { font-size: 12.5px; color: var(--bone-dim); }
+  .due-late { color: #e08c7d; }
+  table.plain { width: 100%; border-collapse: collapse; }
+  table.plain th {
+    text-align: left; font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--brass); font-weight: 600; padding: 0 0 10px; border-bottom: 1px solid #2e2118;
+  }
+  table.plain td { padding: 12px 10px 12px 0; border-bottom: 1px solid #241a12; vertical-align: middle; }
+  .btn {
+    background: var(--brass); color: #1a110b; border: 0; font: inherit;
+    font-weight: 700; letter-spacing: .06em; padding: 8px 15px; border-radius: 2px;
+    cursor: pointer; font-size: 13px;
+  }
+  .btn:hover { background: var(--brass-bright); }
+
+  /* --- Add screen --- */
+  .scanbox {
+    border: 1px dashed #4a3827; padding: 26px; text-align: center;
+    background: #1f150e; margin-bottom: 22px;
+  }
+  .scanbox .big {
+    font-family: "Bodoni Moda", serif; font-size: 21px; margin: 0 0 6px;
+  }
+  .scanbox input {
+    width: min(460px, 100%); margin-top: 16px; padding: 13px 15px;
+    background: #14100c; border: 1px solid #3a2a1d; color: var(--bone);
+    font: inherit; border-radius: 2px;
+  }
+  .queue { border: 1px solid #3a2a1d; }
+  .queue h4 {
+    margin: 0; padding: 13px 16px; border-bottom: 1px solid #2e2118;
+    font-family: "Bodoni Moda", serif; font-weight: 400; font-size: 16px;
+  }
+  .qrow { display: flex; align-items: center; gap: 13px; padding: 11px 16px; border-bottom: 1px solid #241a12; }
+  .qrow input.lvl {
+    width: 78px; background: #14100c; border: 1px solid #3a2a1d;
+    color: var(--bone); font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 2px;
+  }
+  .qfoot { padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+  .note { color: #6f6455; font-size: 12.5px; font-style: italic; }
+  @media (max-width: 760px) {
+    .pulled { grid-template-columns: 1fr; }
+    header, .rail, .stacks, .pane { padding-left: 18px; padding-right: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <strong>Direction 1 · The Stacks</strong>
+  <button class="on" data-go="lib">Library</button>
+  <button data-go="out">Check Out</button>
+  <button data-go="add">Add a Book</button>
+  <span style="margin-left:auto">spine-first · density</span>
+</div>
+
+<header>
+  <h1 class="wordmark">My <em>Shelves</em></h1>
+  <nav>
+    <a href="#" class="here">Library</a>
+    <a href="#">Shelves</a>
+    <a href="#">Check Out</a>
+    <a href="#">Stats</a>
+  </nav>
+</header>
+
+<!-- ============ LIBRARY ============ -->
+<section class="screen on" id="lib">
+  <div class="rail">
+    <h2>Personal</h2>
+    <span class="tally">214 volumes · 12 out</span>
+    <div class="find">
+      <span style="color:var(--brass)">⌕</span>
+      <input placeholder="Find a title, author, ISBN, or level" />
+    </div>
+    <button class="ghost">Filters</button>
+    <button class="ghost">Select</button>
+    <button class="ghost">⋯</button>
+  </div>
+
+  <div class="stacks">
+    <div class="shelf">
+      <div class="shelf-label">Grade 4 — 610L to 780L</div>
+      <div class="row">
+        <div class="spine" style="background:#5c2018;height:186px"><span>Charlotte's Web</span></div>
+        <div class="spine" style="background:#2f4739;height:172px"><span>Because of Winn-Dixie</span></div>
+        <div class="spine" style="background:#7a4a1f;height:192px;width:36px"><span>The Tale of Despereaux</span></div>
+        <div class="spine out" style="background:#3f3a5c;height:178px"><span>Sarah, Plain and Tall</span></div>
+        <div class="spine" style="background:#6b3b2a;height:166px"><span>Shiloh</span></div>
+        <div class="spine" style="background:#42503a;height:196px;width:26px"><span>Frindle</span></div>
+        <div class="spine" style="background:#5c2018;height:180px"><span>Stone Fox</span></div>
+        <div class="spine" style="background:#2b4250;height:174px;width:34px"><span>The BFG</span></div>
+        <div class="spine" style="background:#6e5228;height:188px"><span>Matilda</span></div>
+        <div class="spine out" style="background:#4a2b3c;height:170px"><span>James and the Giant Peach</span></div>
+        <div class="spine" style="background:#33503f;height:184px"><span>Ramona Quimby, Age 8</span></div>
+        <div class="spine" style="background:#5a3a22;height:176px;width:28px"><span>Mr. Popper's Penguins</span></div>
+      </div>
+      <div class="board"></div>
+    </div>
+
+    <div class="shelf">
+      <div class="shelf-label">Grade 5 — 660L to 810L</div>
+      <div class="row">
+        <div class="spine" style="background:#6b3b2a;height:190px;width:34px" tabindex="0"><span>Holes</span></div>
+        <div class="spine" style="background:#2f4739;height:178px"><span>Bridge to Terabithia</span></div>
+        <div class="spine" style="background:#5c2018;height:184px"><span>Wonder</span></div>
+        <div class="spine out" style="background:#3b3f57;height:172px"><span>Number the Stars</span></div>
+        <div class="spine" style="background:#7a4a1f;height:194px;width:30px"><span>Esperanza Rising</span></div>
+        <div class="spine" style="background:#42503a;height:168px"><span>Maniac Magee</span></div>
+        <div class="spine" style="background:#4a2b3c;height:186px"><span>Tuck Everlasting</span></div>
+        <div class="spine" style="background:#2b4250;height:180px;width:36px"><span>The Watsons Go to Birmingham</span></div>
+        <div class="spine" style="background:#6e5228;height:174px"><span>Island of the Blue Dolphins</span></div>
+        <div class="spine out" style="background:#5a3a22;height:188px"><span>Walk Two Moons</span></div>
+        <div class="spine" style="background:#33503f;height:176px"><span>Because of Mr. Terupt</span></div>
+      </div>
+      <div class="board"></div>
+    </div>
+
+    <div class="shelf">
+      <div class="shelf-label">Grade 6 — 760L to 1020L</div>
+      <div class="row">
+        <div class="spine" style="background:#3b3f57;height:192px;width:32px"><span>The Giver</span></div>
+        <div class="spine" style="background:#5c2018;height:180px"><span>Hatchet</span></div>
+        <div class="spine" style="background:#2f4739;height:198px;width:38px"><span>The Hobbit</span></div>
+        <div class="spine" style="background:#6b3b2a;height:170px"><span>A Wrinkle in Time</span></div>
+        <div class="spine out" style="background:#7a4a1f;height:184px"><span>Roll of Thunder, Hear My Cry</span></div>
+        <div class="spine" style="background:#42503a;height:176px"><span>The Westing Game</span></div>
+        <div class="spine" style="background:#4a2b3c;height:190px;width:28px"><span>Crispin</span></div>
+        <div class="spine" style="background:#2b4250;height:182px"><span>Dragonwings</span></div>
+      </div>
+      <div class="board"></div>
+    </div>
+  </div>
+
+  <!-- pulled-out detail -->
+  <div class="pulled">
+    <div class="cover">Holes</div>
+    <div>
+      <h3>Holes</h3>
+      <p class="byline">Louis Sachar</p>
+      <p class="isbn">ISBN 9780374332662</p>
+
+      <div class="facts">
+        <span class="fact brass">660L</span>
+        <span class="fact brass">Grade 5</span>
+        <span class="fact">233 pages</span>
+        <span class="fact">Farrar, Straus &amp; Giroux</span>
+        <span class="fact">1998</span>
+      </div>
+
+      <p class="synopsis">Stanley Yelnats is sent to Camp Green Lake, a boys' detention centre
+      where the warden makes the inmates dig a hole a day in the dried-up lakebed. Stanley
+      begins to suspect they are digging for something other than character.</p>
+
+      <div class="copies-strip">
+        <span class="pip"></span><span class="pip"></span><span class="pip gone"></span>
+        <span class="who">3 copies — <b>2 on the shelf</b>, 1 with <b>Maya R.</b> until Sep 22</span>
+      </div>
+      <div class="facts" style="margin-top:14px">
+        <span class="fact">Juvenile Fiction</span>
+        <span class="fact">Adventure</span>
+        <span class="fact">Friendship</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECK OUT ============ -->
+<section class="screen" id="out">
+  <div class="rail">
+    <h2>Check Out</h2>
+    <span class="tally">Personal · 12 out · 2 overdue</span>
+    <div class="find">
+      <span style="color:var(--brass)">⌕</span>
+      <input placeholder="Scan a barcode or type an ISBN" />
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="alert">
+      <h3>⚠ Overdue</h3>
+      <div class="loan">
+        <div class="mini" style="background:linear-gradient(150deg,#3b3f57,#1c1e2b)"></div>
+        <div class="grow">
+          <div class="t">Number the Stars</div>
+          <div class="m">With <b>Jordan P.</b> — <span class="due-late">due Sep 9, six days late</span></div>
+        </div>
+        <button class="btn">Mark returned</button>
+      </div>
+      <div class="loan">
+        <div class="mini" style="background:linear-gradient(150deg,#7a4a1f,#2f1a12)"></div>
+        <div class="grow">
+          <div class="t">Roll of Thunder, Hear My Cry</div>
+          <div class="m">With <b>Sam T.</b> — <span class="due-late">due today at 3:30 PM</span> · day loan</div>
+        </div>
+        <button class="btn">Mark returned</button>
+      </div>
+    </div>
+
+    <table class="plain">
+      <thead>
+        <tr><th>Out now</th><th>Borrower</th><th>Kind</th><th>Due</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Holes</b><div class="m" style="color:var(--bone-dim);font-size:12.5px">copy 1 of 3</div></td>
+          <td>Maya R.</td><td>Long-term</td><td>Sep 22</td>
+          <td style="text-align:right"><button class="ghost">Return</button></td>
+        </tr>
+        <tr>
+          <td><b>Walk Two Moons</b></td><td>Dana L.</td><td>Long-term</td><td>Sep 28</td>
+          <td style="text-align:right"><button class="ghost">Return</button></td>
+        </tr>
+        <tr>
+          <td><b>James and the Giant Peach</b></td><td>Alex K.</td><td>Day loan</td><td>Today, 3:00 PM</td>
+          <td style="text-align:right"><button class="ghost">Return</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ ADD ============ -->
+<section class="screen" id="add">
+  <div class="rail">
+    <h2>Add a Book</h2>
+    <span class="tally">to Personal</span>
+  </div>
+
+  <div class="pane">
+    <div class="scanbox">
+      <p class="big">Scan a barcode</p>
+      <div class="note">Handheld scanner, camera, or type the ISBN — one at a time, or a whole stack</div>
+      <input placeholder="Ready for the next scan…" />
+    </div>
+
+    <div class="queue">
+      <h4>Stack to be added — 3 books, nothing saved yet</h4>
+      <div class="qrow">
+        <div class="mini" style="width:26px;height:38px;background:linear-gradient(150deg,#6b3b2a,#2f1a12)"></div>
+        <div class="grow"><div class="t">Esperanza Rising</div><div class="m" style="font-size:12.5px;color:var(--bone-dim)">Pam Muñoz Ryan · 9780439120425</div></div>
+        <input class="lvl" value="750L" /><input class="lvl" value="5" />
+        <button class="ghost">✕</button>
+      </div>
+      <div class="qrow">
+        <div class="mini" style="width:26px;height:38px;background:linear-gradient(150deg,#2f4739,#16221b)"></div>
+        <div class="grow"><div class="t">Maniac Magee</div><div class="m" style="font-size:12.5px;color:var(--bone-dim)">Jerry Spinelli · 9780316809061</div></div>
+        <input class="lvl" value="820L" /><input class="lvl" value="5" />
+        <button class="ghost">✕</button>
+      </div>
+      <div class="qrow">
+        <div class="mini" style="width:26px;height:38px;background:linear-gradient(150deg,#3b3f57,#1c1e2b)"></div>
+        <div class="grow"><div class="t">The Westing Game</div><div class="m" style="font-size:12.5px;color:var(--bone-dim)">Ellen Raskin · 9780142401200</div></div>
+        <input class="lvl" value="750L" /><input class="lvl" value="6" />
+        <button class="ghost">✕</button>
+      </div>
+      <div class="qfoot">
+        <button class="btn">Add all 3</button>
+        <button class="ghost">Shelf: Grade 5 ▾</button>
+        <span class="note">Nothing is saved until you add them.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.mock-bar button[data-go]').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mock-bar button[data-go]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === b.dataset.go));
+      window.scrollTo(0, 0);
+    });
+  });
+</script>
+</body>
+</html>

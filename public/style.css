@@ -1,38 +1,57 @@
+/* =====================================================================
+   My Shelves 3.0 — "The Reading Stacks"
+   ---------------------------------------------------------------------
+   Everything is driven by the tokens below. Each theme supplies the same
+   set, so a theme change re-skins the whole app — chrome, panels, cards
+   and the bookcase alike — without a single component knowing about it.
+   The default (:root) is the light theme.
+   ===================================================================== */
+
+/* ---------- Theme: Original — the reading room in daylight (default) ---------- */
 :root {
-  /* Theme: Original — neutral parchment-gray palette; the app's default look. */
-  --bg: #efeee9;
-  --bg-texture: #e7e4dc;
-  --panel: #faf9f6;
-  --surface: #ffffff;
-  --ink: #2b2a26;
-  --muted: #5f5c54;
-  --line: #ddd9d0;
-  --line-strong: #c4c0b3;
+  --bg: #f4efe3;
+  --bg-texture: #ece5d5;
+  --panel: #faf6ec;
+  --surface: #fffdf6;
+  --ink: #2b2419;
+  --muted: #5d5646;
+  --line: #ddd2b8;
+  --line-strong: #c3b492;
 
-  --green: #4a4740;
-  --green-dark: #302e29;
-  --accent-ink: #4a4a40;
-  --gold: #a86b7e;
-  --gold-light: #dfc3c8;
-  --danger: #a13f36;
-  --danger-bg: #fbeceb;
+  --green: #7a5c2a;
+  --green-dark: #553f18;
+  --accent-ink: #6f5418;
+  --gold: #8f6f2c;
+  --gold-light: #e3cf9e;
+  --danger: #9c3d26;
+  --danger-bg: #f7e7e0;
 
-  --on-dark: #f7f5f0;
-  --on-accent: #2b2a26;
-  --on-badge: #fff;
-  --cover-placeholder: #e6e2d8;
+  --on-dark: #fbf6ea;
+  --on-accent: #fbf6ea;
+  --cover-placeholder: #e6dcc4;
 
-  --radius: 10px;
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #6f5232;
+  --wood-lip: #8d6b44;
+  --case-back: #4e3823;
+  --brass: #8f6f2c;
+  --brass-lit: #6f5418;
+  --on-brass: #fbf6ea;
+  --mark-bg-a: #4b4a43;
+  --mark-bg-b: #2f2e29;
+  --mark-ink: #f6f3e9;
+  --mark-sub: #bdbaad;
+  --case-shadow: rgba(62, 46, 26, 0.34);
 
-  /* A small rotation of "book spine" colors used on library cards */
-  --spine-1: #4a4740;
-  --spine-2: #4a4740;
-  --spine-3: #4a4740;
-  --spine-4: #4a4740;
-  --spine-5: #4a4740;
-  --spine-6: #4a4740;
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
 
-  /* Chart palette (read by stats.js at draw time) — validated against --panel/--surface. */
   --chart-green: #4a7856;
   --chart-gold: #af6852;
   --chart-blue: #3f6fa0;
@@ -51,35 +70,50 @@
   --chart-emphasis: rgba(95, 92, 84, 0.24);
 }
 
-/* ---------- Theme: Dark mode (dark greys) ---------- */
+/* ---------- Theme: Dark — the reading room by lamplight ---------- */
 :root[data-theme="dark"] {
-  --bg: #1a1a1c;
-  --bg-texture: #1f1f22;
-  --panel: #242427;
-  --surface: #2c2c30;
-  --ink: #e8e6e2;
-  --muted: #a3a09b;
-  --line: #38383c;
-  --line-strong: #48484d;
+  --bg: #171c19;
+  --bg-texture: #1e2521;
+  --panel: #1e2521;
+  --surface: #263029;
+  --ink: #f2ede3;
+  --muted: #9aa199;
+  --line: #2c352e;
+  --line-strong: #3d4840;
 
-  --green: #3a3d40;
-  --green-dark: #222426;
-  --accent-ink: #afb1b6;
-  --gold: #d0d1d2;
-  --gold-light: #eaeaeb;
-  --danger: #e0776d;
-  --danger-bg: #3a2422;
+  --green: #9c7c38;
+  --green-dark: #6f5622;
+  --accent-ink: #c8a55e;
+  --gold: #9c7c38;
+  --gold-light: #c8a55e;
+  --danger: #b4543a;
+  --danger-bg: #2a1b16;
 
-  --on-dark: #f2efe9;
-  --on-accent: #1c1a10;
-  --cover-placeholder: #38383c;
+  --on-dark: #f2ede3;
+  --on-accent: #12150f;
+  --cover-placeholder: #263029;
 
-  --spine-1: #747a81;
-  --spine-2: #747a81;
-  --spine-3: #747a81;
-  --spine-4: #747a81;
-  --spine-5: #747a81;
-  --spine-6: #747a81;
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #2b2119;
+  --wood-lip: #3d2f23;
+  --case-back: #1b1510;
+  --brass: #9c7c38;
+  --brass-lit: #c8a55e;
+  --on-brass: #12150f;
+  --mark-bg-a: #f6efe0;
+  --mark-bg-b: #ddd2b8;
+  --mark-ink: #2c2219;
+  --mark-sub: #6d5d49;
+  --case-shadow: rgba(0, 0, 0, 0.55);
+
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
 
   --chart-green: #2f9a68;
   --chart-gold: #d17256;
@@ -88,190 +122,250 @@
   --chart-pace-1: #4a6a94;
   --chart-pace-2: #6f95c9;
   --chart-pace-3: #a8c4e8;
-  --chart-page-1: #5c3226;
-  --chart-page-2: #a35a42;
-  --chart-page-3: #e0a58c;
-  --chart-ink: #e8e6e2;
-  --chart-muted: #a3a09b;
-  --chart-grid: #3a3a3e;
-  --chart-axis: #4a4a4f;
-  --chart-tooltip-bg: #2c2c30;
-  --chart-emphasis: rgba(163, 160, 155, 0.24);
+  --chart-page-1: #7d4a3a;
+  --chart-page-2: #c9917a;
+  --chart-page-3: #e6c9bb;
+  --chart-ink: #f2ede3;
+  --chart-muted: #9aa199;
+  --chart-grid: #2c352e;
+  --chart-axis: #3d4840;
+  --chart-tooltip-bg: #263029;
+  --chart-emphasis: rgba(200, 165, 94, 0.22);
 }
 
-/* ---------- Theme: Light Blue (baby blue, white) ---------- */
+/* ---------- Theme: Light Blue — grey-stained oak, cool daylight ---------- */
 :root[data-theme="light-blue"] {
-  --bg: #eaf3fb;
-  --bg-texture: #ddebf7;
-  --panel: #ffffff;
+  --bg: #eef3f8;
+  --bg-texture: #e2eaf3;
+  --panel: #fbfcfe;
   --surface: #ffffff;
-  --ink: #1f2f3d;
-  --muted: #4c6273;
-  --line: #d3e5f2;
-  --line-strong: #b9d6ea;
+  --ink: #1f2b36;
+  --muted: #54657a;
+  --line: #d3dfeb;
+  --line-strong: #b3c5d8;
 
-  --green: #356f96;
-  --green-dark: #1f4058;
-  --accent-ink: #1f5f85;
-  --gold: #2f74a8;
-  --gold-light: #8ec3e6;
-  --danger: #c0392b;
-  --danger-bg: #fdecea;
-
-  --on-dark: #f2f8fc;
-  --on-accent: #ffffff;
-  --cover-placeholder: #dcebf5;
-
-  --spine-1: #356f96;
-  --spine-2: #356f96;
-  --spine-3: #356f96;
-  --spine-4: #356f96;
-  --spine-5: #356f96;
-  --spine-6: #356f96;
-
-  --chart-green: #2f9a68;
-  --chart-gold: #7a5cb0;
-  --chart-blue: #2f74a8;
-  --chart-maroon: #a8394a;
-  --chart-pace-1: #bcdcf0;
-  --chart-pace-2: #6fa8d9;
-  --chart-pace-3: #2c5a7a;
-  --chart-page-1: #d8e8f5;
-  --chart-page-2: #7aa8cf;
-  --chart-page-3: #2c5a7a;
-  --chart-ink: #1f2f3d;
-  --chart-muted: #4c6273;
-  --chart-grid: #dcebf5;
-  --chart-axis: #b9d6ea;
-  --chart-tooltip-bg: #ffffff;
-  --chart-emphasis: rgba(76, 98, 115, 0.24);
-}
-
-/* ---------- Theme: Sage Green ---------- */
-:root[data-theme="sage"] {
-  --bg: #eef2ea;
-  --bg-texture: #e3e9dd;
-  --panel: #ffffff;
-  --surface: #ffffff;
-  --ink: #2c3527;
-  --muted: #586448;
-  --line: #dbe3d3;
-  --line-strong: #c1cdb5;
-
-  --green: #587651;
-  --green-dark: #3a5030;
-  --accent-ink: #3d5233;
-  --gold: #5a6f2a;
-  --gold-light: #b1c680;
+  --green: #2f5f8a;
+  --green-dark: #1d4160;
+  --accent-ink: #2f5f8a;
+  --gold: #3f7aa8;
+  --gold-light: #bcd6ea;
   --danger: #a1433a;
   --danger-bg: #fbeeec;
 
-  --on-dark: #f5f8f0;
+  --on-dark: #f4f9ff;
   --on-accent: #ffffff;
-  --cover-placeholder: #e3ecda;
+  --cover-placeholder: #dee8f2;
 
-  --spine-1: #587651;
-  --spine-2: #587651;
-  --spine-3: #587651;
-  --spine-4: #587651;
-  --spine-5: #587651;
-  --spine-6: #587651;
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #5b6b78;
+  --wood-lip: #7a8b99;
+  --case-back: #37454f;
+  --brass: #3f7aa8;
+  --brass-lit: #2f5f8a;
+  --on-brass: #ffffff;
+  --mark-bg-a: #42505c;
+  --mark-bg-b: #2a343d;
+  --mark-ink: #f2f7fc;
+  --mark-sub: #aebccb;
+  --case-shadow: rgba(31, 43, 54, 0.3);
 
-  --chart-green: #4a7d3f;
-  --chart-gold: #8a5468;
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
+
+  --chart-green: #3d8f7a;
+  --chart-gold: #c07a4a;
   --chart-blue: #3f6fa0;
   --chart-maroon: #a3435a;
-  --chart-pace-1: #c8dcb8;
-  --chart-pace-2: #8fb375;
-  --chart-pace-3: #4a6640;
-  --chart-page-1: #e6d2da;
-  --chart-page-2: #b0788e;
-  --chart-page-3: #5c3346;
-  --chart-ink: #2c3527;
-  --chart-muted: #586448;
-  --chart-grid: #e3ecda;
-  --chart-axis: #c1cdb5;
+  --chart-pace-1: #bcd6ea;
+  --chart-pace-2: #6e9cc4;
+  --chart-pace-3: #2f5f8a;
+  --chart-page-1: #e6d5bb;
+  --chart-page-2: #c99e6a;
+  --chart-page-3: #7d5a2a;
+  --chart-ink: #1f2b36;
+  --chart-muted: #54657a;
+  --chart-grid: #dee8f2;
+  --chart-axis: #b3c5d8;
   --chart-tooltip-bg: #ffffff;
-  --chart-emphasis: rgba(88, 100, 72, 0.24);
+  --chart-emphasis: rgba(95, 92, 84, 0.24);
 }
 
-/* ---------- Theme: Pink ---------- */
-:root[data-theme="pink"] {
-  --bg: #f3e8e9;
-  --bg-texture: #eadcdf;
-  --panel: #ffffff;
+/* ---------- Theme: Sage — limed oak and green cloth ---------- */
+:root[data-theme="sage"] {
+  --bg: #f0f3ea;
+  --bg-texture: #e5ebdc;
+  --panel: #fbfcf7;
   --surface: #ffffff;
-  --ink: #482e36;
-  --muted: #75575f;
-  --line: #eadce0;
-  --line-strong: #d9bfc7;
+  --ink: #26301f;
+  --muted: #566049;
+  --line: #d9e2cc;
+  --line-strong: #bac7a8;
 
-  --green: #8f5b68;
-  --green-dark: #68404b;
-  --accent-ink: #834e5d;
-  --gold: #a15e72;
-  --gold-light: #dfc3c8;
-  --danger: #b14359;
-  --danger-bg: #fdecef;
+  --green: #4e6b3f;
+  --green-dark: #35492a;
+  --accent-ink: #4e6b3f;
+  --gold: #6f8a4a;
+  --gold-light: #cddbb6;
+  --danger: #9c4433;
+  --danger-bg: #f9ecea;
 
-  --on-dark: #f9f6f6;
+  --on-dark: #f6faf0;
   --on-accent: #ffffff;
-  --cover-placeholder: #ecdfe2;
+  --cover-placeholder: #e3ead7;
 
-  --spine-1: #8f5b68;
-  --spine-2: #8f5b68;
-  --spine-3: #8f5b68;
-  --spine-4: #8f5b68;
-  --spine-5: #8f5b68;
-  --spine-6: #8f5b68;
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #5f6a45;
+  --wood-lip: #7d8a5d;
+  --case-back: #3a4430;
+  --brass: #6f8a4a;
+  --brass-lit: #4e6b3f;
+  --on-brass: #ffffff;
+  --mark-bg-a: #464c3c;
+  --mark-bg-b: #2d3227;
+  --mark-ink: #f4f7ee;
+  --mark-sub: #b5bca9;
+  --case-shadow: rgba(38, 48, 31, 0.3);
 
-  --chart-green: #1f9a7c;
-  --chart-gold: #2f8a9a;
-  --chart-blue: #6a5cb0;
-  --chart-maroon: #9e617c;
-  --chart-pace-1: #e6d1db;
-  --chart-pace-2: #c59bae;
-  --chart-pace-3: #905a71;
-  --chart-page-1: #c8e8ec;
-  --chart-page-2: #4fa8b8;
-  --chart-page-3: #1f6672;
-  --chart-ink: #482e36;
-  --chart-muted: #75575f;
-  --chart-grid: #eadce3;
-  --chart-axis: #d9bfc7;
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
+
+  --chart-green: #4a7856;
+  --chart-gold: #a9762f;
+  --chart-blue: #3f6fa0;
+  --chart-maroon: #9c4a5e;
+  --chart-pace-1: #cddbb6;
+  --chart-pace-2: #8fa96c;
+  --chart-pace-3: #4e6b3f;
+  --chart-page-1: #e6d5bb;
+  --chart-page-2: #c29a5e;
+  --chart-page-3: #7a5a22;
+  --chart-ink: #26301f;
+  --chart-muted: #566049;
+  --chart-grid: #e3ead7;
+  --chart-axis: #bac7a8;
   --chart-tooltip-bg: #ffffff;
-  --chart-emphasis: rgba(117, 87, 95, 0.24);
+  --chart-emphasis: rgba(95, 92, 84, 0.24);
 }
 
-/* ---------- Theme: Light Lavender Purple ---------- */
+/* ---------- Theme: Pink — rosewood and rose cloth ---------- */
+:root[data-theme="pink"] {
+  --bg: #faeef1;
+  --bg-texture: #f3e1e6;
+  --panel: #fffbfc;
+  --surface: #ffffff;
+  --ink: #3a2229;
+  --muted: #6f5059;
+  --line: #eed6dd;
+  --line-strong: #dcb6c2;
+
+  --green: #9c4560;
+  --green-dark: #6e2c42;
+  --accent-ink: #8e3a55;
+  --gold: #a8536e;
+  --gold-light: #eec3d0;
+  --danger: #a13f36;
+  --danger-bg: #fbeceb;
+
+  --on-dark: #fdf4f7;
+  --on-accent: #ffffff;
+  --cover-placeholder: #f2dde3;
+
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #7a4351;
+  --wood-lip: #9c606e;
+  --case-back: #4c2733;
+  --brass: #a8536e;
+  --brass-lit: #8e3a55;
+  --on-brass: #ffffff;
+  --mark-bg-a: #55404a;
+  --mark-bg-b: #372830;
+  --mark-ink: #fbf2f5;
+  --mark-sub: #c6aeb6;
+  --case-shadow: rgba(58, 34, 41, 0.3);
+
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
+
+  --chart-green: #4a8a72;
+  --chart-gold: #c06a52;
+  --chart-blue: #5a6fb0;
+  --chart-maroon: #a3435a;
+  --chart-pace-1: #eec3d0;
+  --chart-pace-2: #c98da4;
+  --chart-pace-3: #8e3a55;
+  --chart-page-1: #e6d2bb;
+  --chart-page-2: #c2946a;
+  --chart-page-3: #7a5228;
+  --chart-ink: #3a2229;
+  --chart-muted: #6f5059;
+  --chart-grid: #f2dde3;
+  --chart-axis: #dcb6c2;
+  --chart-tooltip-bg: #ffffff;
+  --chart-emphasis: rgba(95, 92, 84, 0.24);
+}
+
+/* ---------- Theme: Lavender — purpleheart and violet cloth ---------- */
 :root[data-theme="lavender"] {
   --bg: #f2eefa;
   --bg-texture: #e8e1f5;
-  --panel: #ffffff;
+  --panel: #fdfbff;
   --surface: #ffffff;
-  --ink: #362d4a;
+  --ink: #2f2742;
   --muted: #5f5478;
   --line: #e0d7f0;
-  --line-strong: #c9b8e6;
+  --line-strong: #c4b2e0;
 
-  --green: #7357a0;
-  --green-dark: #4a3268;
-  --accent-ink: #54408a;
-  --gold: #7e3597;
-  --gold-light: #c59cd3;
+  --green: #6a4c9c;
+  --green-dark: #47306c;
+  --accent-ink: #5a3f90;
+  --gold: #7e51a8;
+  --gold-light: #d3bde8;
   --danger: #a1433a;
   --danger-bg: #fbeef4;
 
   --on-dark: #f7f3fc;
   --on-accent: #ffffff;
-  --cover-placeholder: #ece4f7;
+  --cover-placeholder: #e9e0f6;
 
-  --spine-1: #7357a0;
-  --spine-2: #7357a0;
-  --spine-3: #7357a0;
-  --spine-4: #7357a0;
-  --spine-5: #7357a0;
-  --spine-6: #7357a0;
+  /* ---- the bookcase: carcase, shelves and the bookmark that slips out ---- */
+  --wood: #5c4878;
+  --wood-lip: #7a6499;
+  --case-back: #382a4e;
+  --brass: #7e51a8;
+  --brass-lit: #5a3f90;
+  --on-brass: #ffffff;
+  --mark-bg-a: #474159;
+  --mark-bg-b: #2e2939;
+  --mark-ink: #f5f2fa;
+  --mark-sub: #b8b1c8;
+  --case-shadow: rgba(47, 39, 66, 0.3);
+
+  /* A book spine is bound in one of six cloths, picked from its own ISBN so a
+     book always looks the same. These do not change between themes. */
+  --spine-1: #7a3227;
+  --spine-2: #33513f;
+  --spine-3: #8a6420;
+  --spine-4: #3f3a5c;
+  --spine-5: #6b3b2a;
+  --spine-6: #2b4250;
 
   --chart-green: #4a9a72;
   --chart-gold: #3f7a8a;
@@ -283,22 +377,24 @@
   --chart-page-1: #c2e0e6;
   --chart-page-2: #5aa0ae;
   --chart-page-3: #23606e;
-  --chart-ink: #362d4a;
+  --chart-ink: #2f2742;
   --chart-muted: #5f5478;
-  --chart-grid: #ece4f7;
-  --chart-axis: #c9b8e6;
+  --chart-grid: #e9e0f6;
+  --chart-axis: #c4b2e0;
   --chart-tooltip-bg: #ffffff;
-  --chart-emphasis: rgba(95, 84, 120, 0.24);
+  --chart-emphasis: rgba(95, 92, 84, 0.24);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  font-family: "Lora", Georgia, "Times New Roman", serif;
+  font-family: "Karla", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
   background-color: var(--bg);
   background-image:
-    radial-gradient(circle at 20% 10%, color-mix(in srgb, var(--gold) 6%, transparent), transparent 40%),
+    radial-gradient(circle at 18% 6%, color-mix(in srgb, var(--gold) 7%, transparent), transparent 46%),
     repeating-linear-gradient(
       90deg,
       var(--bg) 0px,
@@ -309,17 +405,28 @@ body {
   color: var(--ink);
 }
 
+/* Display type is the serif; running text and controls are the sans. */
+h1, h2, h3, .panel h2, .modal-header-info h3, .stat-tile-value, .wrapped-stat-value {
+  font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* ---------- Header banner ---------- */
 header {
-  background: linear-gradient(180deg, var(--green) 0%, var(--green-dark) 100%);
-  border-bottom: 4px solid var(--gold);
-  box-shadow: inset 0 -8px 14px -10px rgba(0, 0, 0, 0.4);
+  background: transparent;
+  border-bottom: 0;
 }
 
 .header-inner {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 20px 20px 18px;
+  padding: 46px 22px 20px;
 }
 
 .header-row {
@@ -334,22 +441,20 @@ header {
 
 .eyebrow {
   margin: 0 0 6px;
-  font-family: "Lora", Georgia, serif;
-  font-style: italic;
-  letter-spacing: 0.12em;
+  font-family: "Karla", system-ui, sans-serif;
+  letter-spacing: 0.26em;
   text-transform: uppercase;
-  font-size: 0.72rem;
-  color: var(--gold-light);
+  font-size: 0.66rem;
+  color: var(--brass-lit);
 }
 
 header h1 {
-  font-family: "Playfair Display", Georgia, serif;
-  font-weight: 700;
-  font-size: 1.9rem;
+  font-weight: 300;
+  font-size: clamp(2.1rem, 6vw, 3.4rem);
+  line-height: 0.98;
   margin: 0;
-  color: var(--on-dark);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+  color: var(--ink);
+  letter-spacing: -0.015em;
 }
 
 /* ---------- Theme picker (lives in the header, next to the title) — a
@@ -363,17 +468,19 @@ header h1 {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-family: "Lora", Georgia, serif;
-  font-size: 0.85rem;
-  color: var(--on-dark);
-  background: color-mix(in srgb, var(--on-dark) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--on-dark) 30%, transparent);
+  font-family: "Karla", system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  padding: 8px 16px;
+  padding: 7px 15px;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.theme-toggle-btn:hover { background: color-mix(in srgb, var(--on-dark) 20%, transparent); }
+.theme-toggle-btn:hover { border-color: var(--brass); color: var(--ink); }
 
 .theme-panel {
   display: none;
@@ -413,12 +520,18 @@ header h1 {
 }
 
 main {
-  max-width: 960px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 28px 20px 60px;
+  padding: 22px 22px 70px;
   display: grid;
+  /* minmax(0, 1fr) rather than the implicit auto: a grid item's automatic
+     minimum size is its content, which lets one wide row inside a panel
+     stretch the whole page sideways on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
+
+.panel { min-width: 0; }
 
 /* ---------- Tab navigation (ledger-style folder tabs) ---------- */
 .tabs {
@@ -459,52 +572,51 @@ main {
 /* ---------- Panels (catalog cards) ---------- */
 .panel {
   background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: 0 var(--radius) var(--radius) var(--radius);
-  padding: 20px 22px 22px;
-  box-shadow: 0 1px 0 rgba(44, 33, 20, 0.03), 0 6px 16px -12px rgba(44, 33, 20, 0.35);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px 26px 26px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 3%, transparent),
+              0 10px 26px -20px var(--case-shadow);
   position: relative;
-  margin-bottom: 22px;
+  margin-bottom: 26px;
 }
 
-.panel::before {
-  /* accent corner pin, top-left, like an index card holder */
-  content: "";
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 4px 0 0 var(--gold), 0 4px 0 transparent;
-  opacity: 0.55;
-}
+.panel::before { content: none; }
 
 .panel h2 {
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: 1.15rem;
-  margin: 0 0 14px;
-  color: var(--accent-ink);
+  font-weight: 400;
+  font-size: 1.85rem;
+  line-height: 1.1;
+  margin: 0 0 8px;
+  color: var(--ink);
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  border-bottom: 1px dashed var(--line-strong);
-  padding-bottom: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* an ornamented rule under every panel heading, in place of the old dashes */
+.panel h2::after {
+  content: "";
+  flex: 1 1 60px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line-strong), transparent);
 }
 
 .card-label {
-  font-family: "Lora", Georgia, serif;
-  font-style: italic;
-  font-weight: 400;
-  font-size: 0.72rem;
-  letter-spacing: 0.1em;
+  font-family: "Karla", system-ui, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.64rem;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
-  border-radius: 999px;
-  padding: 3px 10px;
+  color: var(--brass-lit);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
 }
 
 /* Designated "Scan a barcode" section on the Add a Book tab — a visually
@@ -595,25 +707,28 @@ main {
 }
 
 button {
-  font-family: "Lora", Georgia, serif;
-  font-size: 0.92rem;
-  padding: 11px 16px;
-  border-radius: 8px;
+  font-family: "Karla", system-ui, sans-serif;
+  font-size: 0.86rem;
+  letter-spacing: 0.02em;
+  padding: 9px 17px;
+  border-radius: 999px;
   border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
-  transition: filter 0.15s ease, transform 0.05s ease;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.05s ease;
 }
+
+button:hover { border-color: var(--brass); color: var(--ink); }
 
 button.primary {
-  background: linear-gradient(180deg, var(--gold-light), var(--gold));
-  color: var(--on-accent);
-  border-color: var(--gold);
+  background: var(--brass);
+  color: var(--on-brass);
+  border-color: var(--brass);
   font-weight: 600;
 }
+button.primary:hover { background: var(--brass-lit); border-color: var(--brass-lit); color: var(--on-brass); }
 
-button:hover { filter: brightness(0.96); }
 button:active { transform: translateY(1px); }
 button:disabled { opacity: 0.5; cursor: default; }
 
@@ -802,12 +917,22 @@ details.manual summary {
 
 /* ---------- Check-out tab ---------- */
 .subsection {
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: 0.95rem;
-  color: var(--accent-ink);
-  margin: 20px 0 8px;
-  border-bottom: 1px dashed var(--line-strong);
-  padding-bottom: 6px;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 400;
+  font-size: 1.5rem;
+  color: var(--ink);
+  margin: 30px 0 12px;
+  border-bottom: 0;
+  padding-bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.subsection::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
 }
 
 .checkout-search {
@@ -1025,46 +1150,46 @@ details.manual summary {
 
 /* ---------- Top-level page navigation (real links between pages) ---------- */
 .page-nav {
-  background: var(--green-dark);
-  border-bottom: 3px solid var(--gold);
-  box-shadow: 0 6px 14px -10px rgba(0, 0, 0, 0.55);
+  background: transparent;
+  border-bottom: 1px solid var(--line);
 }
 
 .page-nav-inner {
   display: flex;
-  gap: 4px;
-  max-width: 960px;
+  gap: 26px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 22px;
   overflow-x: auto;
 }
 
 .page-nav-link {
   display: flex;
   align-items: center;
-  gap: 9px;
-  font-family: "Lora", Georgia, serif;
-  font-size: 0.92rem;
+  gap: 8px;
+  font-family: "Karla", system-ui, sans-serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
   text-decoration: none;
-  color: color-mix(in srgb, var(--on-dark) 68%, transparent);
-  border: none;
-  border-radius: 999px;
-  padding: 12px 20px;
-  margin: 9px 0;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 14px 2px 12px;
   white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.page-nav-link:hover { color: var(--on-dark); background: color-mix(in srgb, var(--on-dark) 8%, transparent); }
+.page-nav-link:hover { color: var(--ink); border-bottom-color: var(--line-strong); text-decoration: none; }
 
 .page-nav-link.active {
-  background: var(--gold);
-  color: var(--on-accent);
-  font-weight: 600;
-  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--brass);
+  box-shadow: none;
 }
-
-.page-nav-link:hover { text-decoration: none; }
 
 
 /* ---------- Library sub-nav (Personal/School page: Library / Reading Stats / Back) ----------
@@ -1072,40 +1197,44 @@ details.manual summary {
    deeper, for All Books / Bookshelves) so the two levels' JS never collide. */
 .hub-tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: -1px;
+  gap: 24px;
+  margin-bottom: 0;
   overflow-x: auto;
-  padding: 0 4px;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .hub-tab-btn {
   position: relative;
-  top: 1px;
   display: inline-block;
-  font-family: "Lora", Georgia, serif;
-  font-size: 0.92rem;
+  font-family: "Karla", system-ui, sans-serif;
+  font-size: 0.76rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
   color: var(--muted);
-  background: var(--bg-texture);
-  border: 1px solid var(--line-strong);
-  border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  padding: 11px 20px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  padding: 12px 2px 10px;
+  margin-bottom: -1px;
   cursor: pointer;
   white-space: nowrap;
   text-decoration: none;
 }
 
-.hub-tab-btn:hover { color: var(--accent-ink); text-decoration: none; }
+.hub-tab-btn:hover { color: var(--ink); border-bottom-color: var(--line-strong); text-decoration: none; }
 
 .hub-tab-btn.active {
-  background: var(--panel);
-  color: var(--accent-ink);
-  font-weight: 600;
-  box-shadow: 0 -3px 0 var(--gold) inset;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--brass);
+  box-shadow: none;
 }
 
 .hub-tab-panel { display: none; }
-.hub-tab-panel.active { display: block; padding-top: 22px; }
+.hub-tab-panel.active { display: block; padding-top: 26px; }
 
 .subnav-back {
   margin-left: auto !important;
@@ -1979,22 +2108,25 @@ details.manual summary {
 .modal-tab-btn {
   border: none;
   background: transparent;
-  padding: 9px 14px;
-  font-family: "Lora", Georgia, serif;
-  font-size: 0.85rem;
+  padding: 11px 2px 9px;
+  margin-right: 22px;
+  font-family: "Karla", system-ui, sans-serif;
+  font-size: 0.74rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
   color: var(--muted);
-  border-radius: 6px 6px 0 0;
-  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  border-bottom: 1px solid transparent;
   margin-bottom: -1px;
 }
 
-.modal-tab-btn:hover { color: var(--accent-ink); }
+.modal-tab-btn:hover { color: var(--ink); border-bottom-color: var(--line-strong); }
 
 .modal-tab-btn.active {
-  color: var(--accent-ink);
-  font-weight: 600;
-  border-bottom-color: var(--gold);
-  background: var(--bg-texture);
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--brass);
+  background: transparent;
 }
 
 .modal-tab-panel { display: none; }
@@ -3400,3 +3532,442 @@ body.select-mode .card:has(.card-select-box:checked) {
 .select-bar-status.ok { color: var(--green); font-weight: 600; }
 .select-bar-status.err { color: var(--danger); }
 .select-bar-status.pending { color: var(--muted); }
+
+/* =====================================================================
+   THE BOOKCASE  (see bookcase.js)
+   A case is a piece of furniture: panelled back, fluted pilasters, a
+   stepped crown with a dentil course, a moulded plinth, and shelves with
+   a beaded front edge. Extra levels of books are hung inside the same
+   carcase, directly beneath the one above.
+   ===================================================================== */
+
+.as-bookcase {
+  display: block;
+  grid-template-columns: none;
+  overflow: visible;
+}
+
+/* On the Check Out page the shelf is the browsing surface and the lending
+   slip opens beneath it, so the form the shelf view would otherwise have
+   nowhere to put stays exactly where it was. */
+.lend-panel {
+  margin-top: 20px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--brass);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface);
+  padding: 4px 14px;
+}
+.lend-panel[hidden] { display: none; }
+.lend-panel .checkout-item { border: 0; box-shadow: none; }
+.lend-panel-hint {
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-style: italic;
+  padding: 16px 4px 4px;
+  margin: 0;
+}
+
+.bookcase {
+  position: relative;
+  padding: 0 22px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg,
+      rgba(255, 255, 255, 0.04) 0 1px,
+      transparent 1px 3px,
+      rgba(0, 0, 0, 0.3) 3px 4px,
+      transparent 4px 14px),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--case-back) 86%, #fff 5%),
+      var(--case-back) 55%,
+      color-mix(in srgb, var(--case-back) 80%, #000 12%));
+  box-shadow:
+    0 30px 56px -18px var(--case-shadow),
+    inset 0 0 120px rgba(0, 0, 0, 0.55),
+    inset 0 0 26px rgba(0, 0, 0, 0.45);
+}
+
+/* fluted pilasters, lit from opposite sides so they read as left and right */
+.bookcase::before,
+.bookcase::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  z-index: 1;
+  background:
+    repeating-linear-gradient(90deg,
+      rgba(0, 0, 0, 0.44) 0 1px,
+      rgba(255, 255, 255, 0.13) 1px 2px,
+      transparent 2px 6px),
+    linear-gradient(90deg, var(--wood-lip), var(--wood) 55%, color-mix(in srgb, var(--wood) 40%, #000));
+}
+.bookcase::before {
+  left: 0;
+  border-right: 1px solid color-mix(in srgb, var(--brass) 55%, transparent);
+  border-radius: 2px 0 0 2px;
+}
+.bookcase::after {
+  right: 0;
+  border-left: 1px solid color-mix(in srgb, var(--brass) 55%, transparent);
+  border-radius: 0 2px 2px 0;
+  background:
+    repeating-linear-gradient(90deg,
+      transparent 0 4px,
+      rgba(255, 255, 255, 0.13) 4px 5px,
+      rgba(0, 0, 0, 0.44) 5px 6px),
+    linear-gradient(270deg, var(--wood-lip), var(--wood) 55%, color-mix(in srgb, var(--wood) 40%, #000));
+}
+
+/* stepped crown with a dentil course hung beneath it */
+.cornice {
+  position: relative;
+  z-index: 3;
+  height: 23px;
+  margin: 0 -31px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg,
+    var(--wood-lip) 0 3px,
+    var(--wood) 3px 10px,
+    rgba(0, 0, 0, 0.55) 10px 12px,
+    var(--wood-lip) 12px 18px,
+    color-mix(in srgb, var(--wood) 35%, #000) 18px 23px);
+  box-shadow: 0 6px 16px -6px var(--case-shadow),
+              inset 0 1px 0 color-mix(in srgb, var(--brass-lit) 55%, transparent);
+}
+.cornice i {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: -8px;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, var(--wood) 0 7px, rgba(0, 0, 0, 0.6) 7px 12px);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+/* moulded plinth with a shaped apron */
+.plinth {
+  position: relative;
+  z-index: 3;
+  height: 25px;
+  margin: 0 -31px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0.5) 0 3px,
+    var(--wood-lip) 3px 9px,
+    var(--wood) 9px 18px,
+    color-mix(in srgb, var(--wood) 30%, #000) 18px 25px);
+  box-shadow: 0 10px 22px -8px var(--case-shadow);
+}
+.plinth i {
+  position: absolute;
+  left: 44px;
+  right: 44px;
+  top: -8px;
+  height: 8px;
+  background: linear-gradient(180deg, var(--wood), color-mix(in srgb, var(--wood) 35%, #000));
+  clip-path: polygon(0 100%, 0 0, 5% 55%, 95% 55%, 100% 0, 100% 100%);
+}
+
+.shelf-level { position: relative; z-index: 0; }
+
+/* the underside of the shelf above throws a shadow down the back panel */
+.shelf-level::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent);
+  pointer-events: none;
+}
+
+/* the level holding the open book comes forward, so the book and its
+   bookmark ride in front of the shelf above and of the carcase itself */
+.shelf-level:has(.book-spine.is-open),
+.shelf-level:has(.book-spine:focus-visible) { z-index: 9; }
+
+.bookcase .row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 40px 14px 0 18px;
+  perspective: 2600px;
+  perspective-origin: 50% 65%;
+  --push: 130px;
+}
+
+/* the shelf the books stand on */
+.bookcase .board {
+  position: relative;
+  height: 19px;
+  border-radius: 1px;
+  background: linear-gradient(180deg,
+    var(--wood-lip) 0 2px,
+    var(--wood) 2px 8px,
+    rgba(0, 0, 0, 0.42) 8px 10px,
+    var(--wood) 10px 15px,
+    color-mix(in srgb, var(--wood) 30%, #000) 15px 19px);
+  box-shadow: 0 9px 22px -8px var(--case-shadow),
+              inset 0 1px 0 color-mix(in srgb, var(--brass-lit) 45%, transparent);
+}
+
+/* ---------- a book ----------
+   The slot never moves and is the only thing that answers the pointer; the
+   volume inside it is what swings out, and it is transparent to the mouse. */
+.book-spine {
+  position: relative;
+  flex: none;
+  width: var(--w, 30px);
+  height: var(--h, 188px);
+  transform-style: preserve-3d;
+  cursor: pointer;
+  transition: transform 0.62s cubic-bezier(0.22, 0.88, 0.28, 1);
+}
+.book-spine:focus { outline: none; }
+.book-spine.is-open,
+.book-spine:focus-visible { z-index: 60; }
+
+/* the shelf makes room: the books after the open one step aside */
+.book-spine.is-open ~ .book-spine,
+.book-spine:focus-visible ~ .book-spine { transform: translateX(var(--push)); }
+
+.book-spine .vol {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  transition: transform 0.52s cubic-bezier(0.19, 0.86, 0.25, 1);
+  pointer-events: none;
+}
+.book-spine.is-open .vol,
+.book-spine:focus-visible .vol {
+  transform: translateX(var(--drift, 0px)) translateZ(84px) translateY(-34px) rotateY(76deg);
+}
+
+.book-spine .spine,
+.book-spine .cover {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  backface-visibility: hidden;
+}
+
+/* At rest the cover and bookmark stand edge-on; perspective still catches
+   them as a sliver, so they are kept invisible until the book turns. */
+.book-spine .cover,
+.book-spine .mark { opacity: 0; transition: opacity 0.16s ease; }
+.book-spine.is-open .cover,
+.book-spine.is-open .mark,
+.book-spine:focus-visible .cover,
+.book-spine:focus-visible .mark {
+  opacity: 1;
+  transition: opacity 0.3s ease 0.14s;
+}
+
+.book-spine .spine {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1px 2px 2px 1px;
+  box-shadow: inset -3px 0 6px rgba(0, 0, 0, 0.45), inset 3px 0 5px rgba(255, 255, 255, 0.07);
+}
+.book-spine .spine span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: "Archivo Narrow", "Karla", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  color: #fffdf7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: calc(100% - 26px);
+  padding: 9px 3px;
+  /* a darkened panel behind the lettering, the way a real spine carries a
+     contrasting label between its bands */
+  background: linear-gradient(180deg,
+    rgba(8, 5, 3, 0),
+    rgba(8, 5, 3, 0.42) 14px,
+    rgba(8, 5, 3, 0.42) calc(100% - 14px),
+    rgba(8, 5, 3, 0));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.55);
+}
+/* gilt bands near the head and tail */
+.book-spine .spine::before,
+.book-spine .spine::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: color-mix(in srgb, var(--brass-lit) 70%, transparent);
+}
+.book-spine .spine::before { top: 13px; }
+.book-spine .spine::after { bottom: 13px; }
+
+/* a title with every copy lent recedes into the shelf */
+.book-spine.is-out .spine { filter: saturate(0.22) brightness(0.62); }
+.book-spine.is-out.is-open .spine { filter: none; }
+
+/* the front cover: the jacket art, and nothing printed over it */
+.book-spine .cover {
+  width: 126px;
+  transform-origin: left center;
+  transform: rotateY(-90deg);
+  border-radius: 2px 4px 4px 2px;
+  box-shadow:
+    0 26px 48px -12px var(--case-shadow),
+    inset 13px 0 16px -11px rgba(0, 0, 0, 0.65),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.07);
+}
+/* the text block, peeking past the fore-edge */
+.book-spine .cover::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: -6px;
+  width: 7px;
+  border-radius: 0 2px 2px 0;
+  background: repeating-linear-gradient(180deg, #e9e1d0 0 2px, #c8bfa9 2px 3px);
+  box-shadow: 2px 0 5px rgba(0, 0, 0, 0.45);
+}
+/* light across the boards */
+.book-spine .cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 4px 4px 2px;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.13), transparent 44%);
+  pointer-events: none;
+}
+.book-spine .cover .remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  pointer-events: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  line-height: 1;
+  border-radius: 50%;
+  background: rgba(16, 12, 8, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fdf6e8;
+  font-size: 0.8rem;
+}
+.book-spine .cover .remove:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+/* the bookmark tucked in at the head, on the same hinge as the cover so the
+   two stay coplanar and swing together */
+.book-spine .mark {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: 118px;
+  padding-left: 17px;
+  display: flex;
+  transform-origin: left center;
+  transform: rotateY(-90deg);
+  backface-visibility: hidden;
+}
+.book-spine .mark .tab {
+  flex: 1;
+  padding: 14px 9px 9px;
+  background: linear-gradient(180deg, var(--mark-bg-a), var(--mark-bg-b));
+  color: var(--mark-ink);
+  border-radius: 2px 2px 0 0;
+  transform: rotate(-2deg);
+  transform-origin: bottom center;
+  box-shadow: 0 5px 11px -2px var(--case-shadow),
+              inset 0 0 0 1px color-mix(in srgb, var(--brass) 40%, transparent),
+              inset 0 -9px 11px -9px rgba(0, 0, 0, 0.5);
+  clip-path: polygon(0 0, 50% 11px, 100% 0, 100% 100%, 0 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.book-spine .mark b {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.12;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.book-spine .mark i {
+  font-style: italic;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--mark-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the hidden checkbox keeps bulk-select working exactly as it does for cards */
+.book-spine .card-select-box {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 1px;
+  height: 1px;
+}
+body.select-mode .book-spine .cover .remove { display: none; }
+body.select-mode .book-spine::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(12, 9, 6, 0.55);
+  z-index: 4;
+}
+body.select-mode .book-spine:has(.card-select-box:checked)::after {
+  background: var(--brass-lit);
+  border-color: var(--brass-lit);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brass-lit) 45%, transparent);
+}
+
+/* ---------- the Spines / Cards switch ---------- */
+.view-switch { display: inline-flex; gap: 0; }
+.view-switch .seg-btn { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .bookcase { padding: 0 14px; }
+  .bookcase::before, .bookcase::after { width: 14px; }
+  .bookcase .row { padding: 34px 10px 0 12px; }
+  .cornice, .plinth { margin: 0 -20px; }
+}
+
+.checkout-search-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.checkout-search-row .checkout-search { flex: 1 1 240px; margin-bottom: 0; }
+
+/* A shelf row that is drawing a real bookcase does not also need the flat
+   "plank" treatment the card version uses. */
+.shelf-row-books.as-bookcase {
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+  gap: 0;
+}

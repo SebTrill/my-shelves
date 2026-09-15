@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Shelves — Direction 2: Card Catalogue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ============================================================
+     DIRECTION 2 — CARD CATALOGUE
+     Every book is a catalogue card with FIXED FIELD POSITIONS:
+     call number top-left, level top-right, ISBN and holdings on
+     the ruled line, subjects at the foot. The eye learns the
+     layout once. The nine-control toolbar becomes drawer tabs
+     plus one search — the drawer you are in IS the filter.
+     ============================================================ */
+  :root {
+    --manila:       #ddcaa0;
+    --manila-dark:  #c9b58a;
+    --card:         #f0e6d0;
+    --card-line:    #c3b393;
+    --desk:         #6d5637;
+    --desk-dark:    #4e3d27;
+    --ink:          #26364d;
+    --ink-soft:     #5b6b82;
+    --stamp:        #a8352b;
+    --pencil:       #7b7466;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--desk);
+    background-image:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 2px, transparent 2px 5px);
+    color: var(--ink);
+    font-family: "Archivo", system-ui, sans-serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mock-bar {
+    background: #2e2416; color: #b9a887; font-size: 12px;
+    padding: 7px 16px; display: flex; gap: 14px; align-items: center;
+    letter-spacing: .06em; text-transform: uppercase;
+  }
+  .mock-bar strong { color: #e8d9b5; font-weight: 700; }
+  .mock-bar button {
+    background: transparent; border: 1px solid #574733; color: #b9a887;
+    font: inherit; padding: 4px 11px; cursor: pointer; letter-spacing: .06em;
+  }
+  .mock-bar button.on { background: var(--manila); border-color: var(--manila); color: #2e2416; font-weight: 700; }
+  .screen { display: none; } .screen.on { display: block; }
+
+  /* --- Cabinet header --- */
+  header {
+    background: var(--desk-dark);
+    padding: 20px 28px 0;
+    border-bottom: 3px solid #241c11;
+  }
+  .brandrow { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .wordmark {
+    font-family: "Courier Prime", monospace; font-weight: 700;
+    font-size: 22px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--manila); margin: 0;
+  }
+  .sub { font-family: "Courier Prime", monospace; font-size: 12px; color: #9d8a68; letter-spacing: .1em; }
+  nav { display: flex; gap: 6px; margin-top: 18px; }
+  nav a {
+    font-family: "Courier Prime", monospace; font-size: 12px; letter-spacing: .12em;
+    text-transform: uppercase; text-decoration: none;
+    color: #8f7d5e; background: #5b4931; padding: 9px 16px 8px;
+    border: 1px solid #241c11; border-bottom: 0;
+  }
+  nav a.here { background: var(--manila); color: #2e2416; font-weight: 700; }
+
+  /* --- Drawer tabs: these ARE the filters --- */
+  .drawer {
+    background: var(--manila);
+    padding: 16px 28px 0;
+    border-bottom: 1px solid var(--card-line);
+  }
+  .drawer-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .drawer-title {
+    font-family: "Courier Prime", monospace; font-weight: 700;
+    font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: #3d3222;
+  }
+  .count { font-family: "Courier Prime", monospace; font-size: 13px; color: #6d5c3e; }
+  .search {
+    margin-left: auto; display: flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--card-line); padding: 8px 12px; min-width: 250px;
+  }
+  .search input {
+    border: 0; background: transparent; font-family: "Courier Prime", monospace;
+    font-size: 13px; width: 100%; outline: none; color: var(--ink);
+  }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tab {
+    font-family: "Courier Prime", monospace; font-size: 12px; letter-spacing: .1em;
+    text-transform: uppercase; padding: 8px 15px 7px; cursor: pointer;
+    background: #cbb68b; color: #4f4230; border: 1px solid var(--card-line); border-bottom: 0;
+  }
+  .tab.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 -2px 0 var(--stamp) inset; }
+  .tab.stamp { color: var(--stamp); }
+
+  /* --- The cards --- */
+  .tray { padding: 24px 28px 60px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(370px, 1fr)); }
+  .rec {
+    background: var(--card);
+    border: 1px solid var(--card-line);
+    box-shadow: 1px 2px 0 rgba(0,0,0,.14);
+    padding: 14px 16px 12px;
+    position: relative;
+    cursor: pointer;
+  }
+  .rec:hover { box-shadow: 2px 4px 0 rgba(0,0,0,.2); transform: translate(-1px,-1px); }
+  /* the punched rod hole along the foot of a real catalogue card */
+  .rec::after {
+    content: ""; position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+    width: 13px; height: 13px; border-radius: 50%;
+    border: 1px solid var(--card-line); background: #e4d7bb;
+  }
+  .rec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .callno {
+    font-family: "Courier Prime", monospace; font-size: 11.5px; letter-spacing: .08em;
+    color: var(--pencil);
+  }
+  .lvl {
+    font-family: "Courier Prime", monospace; font-size: 11.5px; font-weight: 700;
+    letter-spacing: .06em; color: var(--ink); text-align: right; white-space: nowrap;
+  }
+  .rec h3 {
+    font-family: "Courier Prime", monospace; font-weight: 700;
+    font-size: 16.5px; margin: 8px 0 2px; letter-spacing: .01em; line-height: 1.25;
+  }
+  .rec .auth { font-family: "Courier Prime", monospace; font-size: 13px; color: var(--ink-soft); margin-bottom: 10px; }
+  .ruled {
+    border-top: 1px solid var(--card-line); padding-top: 8px;
+    font-family: "Courier Prime", monospace; font-size: 11.5px;
+    color: var(--pencil); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .holdings { color: var(--ink); }
+  .holdings b { color: var(--stamp); }
+  .subs { margin: 9px 0 16px; display: flex; gap: 5px; flex-wrap: wrap; }
+  .sub-tag {
+    font-family: "Courier Prime", monospace; font-size: 10.5px; letter-spacing: .06em;
+    text-transform: uppercase; border: 1px solid var(--card-line); padding: 2px 7px; color: var(--pencil);
+  }
+  .out-stamp {
+    position: absolute; top: 12px; right: 14px;
+    font-family: "Courier Prime", monospace; font-weight: 700; font-size: 11px;
+    letter-spacing: .16em; color: var(--stamp); border: 2px solid var(--stamp);
+    padding: 2px 7px; transform: rotate(-9deg); opacity: .85;
+  }
+
+  /* --- Full record (detail) --- */
+  .full {
+    margin: 0 28px 34px; background: var(--card); border: 1px solid var(--card-line);
+    box-shadow: 3px 5px 0 rgba(0,0,0,.18); padding: 24px 26px;
+  }
+  .full h2 {
+    font-family: "Courier Prime", monospace; font-size: 24px; font-weight: 700;
+    margin: 0 0 3px;
+  }
+  .full .auth { font-family: "Courier Prime", monospace; color: var(--ink-soft); margin-bottom: 18px; }
+  .fields { display: grid; grid-template-columns: 128px 1fr; gap: 7px 18px; font-family: "Courier Prime", monospace; font-size: 13px; }
+  .fields dt { color: var(--pencil); letter-spacing: .06em; text-transform: uppercase; font-size: 11px; padding-top: 2px; }
+  .fields dd { margin: 0; }
+  .full .note { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--card-line); line-height: 1.6; max-width: 64ch; }
+
+  /* --- Circulation --- */
+  .pane { padding: 24px 28px 60px; }
+  .slip {
+    background: var(--card); border: 1px solid var(--card-line); margin-bottom: 20px;
+  }
+  .slip h3 {
+    margin: 0; font-family: "Courier Prime", monospace; font-size: 13px;
+    letter-spacing: .14em; text-transform: uppercase; padding: 11px 16px;
+    border-bottom: 1px solid var(--card-line); background: #e6dabd;
+  }
+  .slip h3.late { color: var(--stamp); border-bottom-color: var(--stamp); }
+  table { width: 100%; border-collapse: collapse; font-family: "Courier Prime", monospace; font-size: 13px; }
+  th {
+    text-align: left; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--pencil); font-weight: 400; padding: 10px 16px; border-bottom: 1px solid var(--card-line);
+  }
+  td { padding: 11px 16px; border-bottom: 1px solid #e0d4b8; }
+  tr:last-child td { border-bottom: 0; }
+  .late-txt { color: var(--stamp); font-weight: 700; }
+  .btn {
+    font-family: "Courier Prime", monospace; font-size: 12px; letter-spacing: .08em;
+    text-transform: uppercase; background: var(--ink); color: var(--card);
+    border: 0; padding: 7px 13px; cursor: pointer;
+  }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+  .btn:hover { background: var(--stamp); color: #fff; }
+
+  /* --- Add --- */
+  .intake { background: var(--card); border: 1px solid var(--card-line); padding: 20px 22px; margin-bottom: 20px; }
+  .intake label {
+    display: block; font-family: "Courier Prime", monospace; font-size: 11px;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--pencil); margin-bottom: 7px;
+  }
+  .intake input.scan {
+    width: 100%; padding: 12px 14px; border: 1px solid var(--ink);
+    font-family: "Courier Prime", monospace; font-size: 14px; background: #fff;
+  }
+  .lvl-in { width: 84px; font-family: "Courier Prime", monospace; font-size: 12px; padding: 5px 7px; border: 1px solid var(--card-line); background: #fff; }
+  @media (max-width: 720px) {
+    .tray { grid-template-columns: 1fr; }
+    header, .drawer, .tray, .pane { padding-left: 16px; padding-right: 16px; }
+    .full { margin-left: 16px; margin-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <strong>Direction 2 · Card Catalogue</strong>
+  <button class="on" data-go="lib">Catalogue</button>
+  <button data-go="out">Circulation</button>
+  <button data-go="add">Accession</button>
+  <span style="margin-left:auto">fixed fields · drawer tabs</span>
+</div>
+
+<header>
+  <div class="brandrow">
+    <h1 class="wordmark">My Shelves</h1>
+    <span class="sub">PERSONAL COLLECTION · 214 VOLUMES</span>
+  </div>
+  <nav>
+    <a href="#" class="here">Catalogue</a>
+    <a href="#">Shelves</a>
+    <a href="#">Circulation</a>
+    <a href="#">Statistics</a>
+  </nav>
+</header>
+
+<!-- ============ CATALOGUE ============ -->
+<section class="screen on" id="lib">
+  <div class="drawer">
+    <div class="drawer-top">
+      <span class="drawer-title">Drawer</span>
+      <span class="count">showing 11 of 214</span>
+      <div class="search">
+        <span style="color:var(--pencil)">⌕</span>
+        <input placeholder="title / author / ISBN / level" />
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab on">A–F</div>
+      <div class="tab">G–L</div>
+      <div class="tab">M–R</div>
+      <div class="tab">S–Z</div>
+      <div class="tab">Gr 4</div>
+      <div class="tab">Gr 5</div>
+      <div class="tab">Gr 6</div>
+      <div class="tab stamp">Out (12)</div>
+      <div class="tab stamp">Overdue (2)</div>
+    </div>
+  </div>
+
+  <div class="tray">
+    <article class="rec">
+      <div class="rec-head">
+        <span class="callno">F SAC · 813.54</span>
+        <span class="lvl">660L · GR 5</span>
+      </div>
+      <h3>Holes</h3>
+      <div class="auth">Sachar, Louis</div>
+      <div class="ruled">
+        <span>9780374332662 · 233 p.</span>
+        <span class="holdings">3 copies · <b>2 in</b> · 1 out</span>
+      </div>
+      <div class="subs"><span class="sub-tag">Juvenile Fiction</span><span class="sub-tag">Adventure</span><span class="sub-tag">Friendship</span></div>
+    </article>
+
+    <article class="rec">
+      <div class="rec-head">
+        <span class="callno">F LOW · 813.54</span>
+        <span class="lvl">760L · GR 6</span>
+      </div>
+      <h3>The Giver</h3>
+      <div class="auth">Lowry, Lois</div>
+      <div class="ruled">
+        <span>9780544336261 · 208 p.</span>
+        <span class="holdings">2 copies · <b>2 in</b></span>
+      </div>
+      <div class="subs"><span class="sub-tag">Juvenile Fiction</span><span class="sub-tag">Dystopian</span></div>
+    </article>
+
+    <article class="rec">
+      <span class="out-stamp">ALL OUT</span>
+      <div class="rec-head">
+        <span class="callno">F LOW · 813.54</span>
+        <span class="lvl">670L · GR 5</span>
+      </div>
+      <h3>Number the Stars</h3>
+      <div class="auth">Lowry, Lois</div>
+      <div class="ruled">
+        <span>9780547577098 · 137 p.</span>
+        <span class="holdings">1 copy · <b>0 in</b> · 1 out</span>
+      </div>
+      <div class="subs"><span class="sub-tag">Historical</span><span class="sub-tag">Juvenile Fiction</span></div>
+    </article>
+
+    <article class="rec">
+      <div class="rec-head">
+        <span class="callno">F PAT · 813.54</span>
+        <span class="lvl">810L · GR 5</span>
+      </div>
+      <h3>Bridge to Terabithia</h3>
+      <div class="auth">Paterson, Katherine</div>
+      <div class="ruled">
+        <span>9780064401845 · 144 p.</span>
+        <span class="holdings">2 copies · <b>1 in</b> · 1 out</span>
+      </div>
+      <div class="subs"><span class="sub-tag">Juvenile Fiction</span><span class="sub-tag">Friendship</span></div>
+    </article>
+
+    <article class="rec">
+      <div class="rec-head">
+        <span class="callno">F PAL · 813.6</span>
+        <span class="lvl">790L · GR 5</span>
+      </div>
+      <h3>Wonder</h3>
+      <div class="auth">Palacio, R. J.</div>
+      <div class="ruled">
+        <span>9780375869020 · 315 p.</span>
+        <span class="holdings">4 copies · <b>4 in</b></span>
+      </div>
+      <div class="subs"><span class="sub-tag">Juvenile Fiction</span><span class="sub-tag">School</span></div>
+    </article>
+
+    <article class="rec">
+      <div class="rec-head">
+        <span class="callno">F PAU · 813.54</span>
+        <span class="lvl">1020L · GR 6</span>
+      </div>
+      <h3>Hatchet</h3>
+      <div class="auth">Paulsen, Gary</div>
+      <div class="ruled">
+        <span>9781416936473 · 195 p.</span>
+        <span class="holdings">2 copies · <b>2 in</b></span>
+      </div>
+      <div class="subs"><span class="sub-tag">Survival</span><span class="sub-tag">Adventure</span></div>
+    </article>
+  </div>
+
+  <div class="full">
+    <h2>Holes</h2>
+    <div class="auth">Sachar, Louis — Farrar, Straus &amp; Giroux, 1998</div>
+    <dl class="fields">
+      <dt>Call no.</dt><dd>F SAC · 813.54</dd>
+      <dt>ISBN</dt><dd>9780374332662</dd>
+      <dt>Reading level</dt><dd>660L · Grade 5</dd>
+      <dt>Collation</dt><dd>233 pages</dd>
+      <dt>Holdings</dt><dd>3 copies — 2 on shelf, 1 charged to <b>Maya R.</b>, due 22 Sep</dd>
+      <dt>Shelf</dt><dd>Grade 5 · Adventure</dd>
+      <dt>Subjects</dt><dd>Juvenile Fiction · Adventure · Friendship · Mystery</dd>
+    </dl>
+    <p class="note">Stanley Yelnats is sent to Camp Green Lake, a boys' detention centre where the
+    warden makes the inmates dig a hole a day in the dried-up lakebed. Stanley begins to suspect
+    they are digging for something other than character.</p>
+  </div>
+</section>
+
+<!-- ============ CIRCULATION ============ -->
+<section class="screen" id="out">
+  <div class="drawer">
+    <div class="drawer-top">
+      <span class="drawer-title">Circulation</span>
+      <span class="count">12 charged · 2 overdue</span>
+      <div class="search"><span style="color:var(--pencil)">⌕</span><input placeholder="scan to charge or discharge" /></div>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="slip">
+      <h3 class="late">⚠ Overdue</h3>
+      <table>
+        <tr>
+          <td><b>Number the Stars</b></td><td>Jordan P.</td>
+          <td class="late-txt">due 9 Sep — 6 days</td>
+          <td style="text-align:right"><button class="btn">Discharge</button></td>
+        </tr>
+        <tr>
+          <td><b>Roll of Thunder, Hear My Cry</b></td><td>Sam T.</td>
+          <td class="late-txt">due today 3:30 PM · day loan</td>
+          <td style="text-align:right"><button class="btn">Discharge</button></td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="slip">
+      <h3>Charged out</h3>
+      <table>
+        <thead><tr><th>Title</th><th>Borrower</th><th>Kind</th><th>Due</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><b>Holes</b> <span style="color:var(--pencil)">copy 1/3</span></td><td>Maya R.</td><td>Long-term</td><td>22 Sep</td><td style="text-align:right"><button class="btn ghost">Discharge</button></td></tr>
+          <tr><td><b>Bridge to Terabithia</b></td><td>Dana L.</td><td>Long-term</td><td>28 Sep</td><td style="text-align:right"><button class="btn ghost">Discharge</button></td></tr>
+          <tr><td><b>James and the Giant Peach</b></td><td>Alex K.</td><td>Day loan</td><td>Today 3:00 PM</td><td style="text-align:right"><button class="btn ghost">Discharge</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="slip">
+      <h3>Available to charge</h3>
+      <table>
+        <tbody>
+          <tr><td><b>Wonder</b> <span style="color:var(--pencil)">4 available</span></td>
+              <td colspan="2"><input class="lvl-in" style="width:150px" placeholder="borrower" /></td>
+              <td style="text-align:right"><button class="btn">Charge out</button></td></tr>
+          <tr><td><b>Hatchet</b> <span style="color:var(--pencil)">2 available</span></td>
+              <td colspan="2"><input class="lvl-in" style="width:150px" placeholder="borrower" /></td>
+              <td style="text-align:right"><button class="btn">Charge out</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ACCESSION ============ -->
+<section class="screen" id="add">
+  <div class="drawer">
+    <div class="drawer-top">
+      <span class="drawer-title">Accession</span>
+      <span class="count">adding to Personal</span>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="intake">
+      <label>Scan or key an ISBN</label>
+      <input class="scan" placeholder="Ready — scanner input lands here" />
+    </div>
+
+    <div class="slip">
+      <h3>Accession queue — 3 titles, not yet added</h3>
+      <table>
+        <thead><tr><th>Title</th><th>Author</th><th>Lexile</th><th>Grade</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><b>Esperanza Rising</b><div style="color:var(--pencil);font-size:11.5px">9780439120425</div></td>
+              <td>Ryan, Pam Muñoz</td><td><input class="lvl-in" value="750L" /></td><td><input class="lvl-in" style="width:56px" value="5" /></td>
+              <td style="text-align:right"><button class="btn ghost">✕</button></td></tr>
+          <tr><td><b>Maniac Magee</b><div style="color:var(--pencil);font-size:11.5px">9780316809061</div></td>
+              <td>Spinelli, Jerry</td><td><input class="lvl-in" value="820L" /></td><td><input class="lvl-in" style="width:56px" value="5" /></td>
+              <td style="text-align:right"><button class="btn ghost">✕</button></td></tr>
+          <tr><td><b>The Westing Game</b><div style="color:var(--pencil);font-size:11.5px">9780142401200</div></td>
+              <td>Raskin, Ellen</td><td><input class="lvl-in" value="750L" /></td><td><input class="lvl-in" style="width:56px" value="6" /></td>
+              <td style="text-align:right"><button class="btn ghost">✕</button></td></tr>
+        </tbody>
+      </table>
+      <div style="padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <button class="btn">Accession all 3</button>
+        <button class="btn ghost">Shelf: Grade 5 ▾</button>
+        <span style="font-family:'Courier Prime',monospace;font-size:12px;color:var(--pencil)">Nothing is written to the catalogue until you accession.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.mock-bar button[data-go]').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mock-bar button[data-go]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === b.dataset.go));
+      window.scrollTo(0, 0);
+    });
+  });
+  document.querySelectorAll('.tab').forEach((t) => {
+    t.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
+      t.classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>

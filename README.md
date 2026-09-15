@@ -19,6 +19,44 @@ habits). The Library page has two tabs of its own — **All Books** and
 **Bookshelves** — and each bookshelf also has its own page for browsing
 just that shelf.
 
+## What's new in 3.0 — the shelf view
+
+Books now stand on a shelf rather than lying in a grid. Every list of books
+in the app draws an antique bookcase: a panelled carcase with fluted
+pilasters, a stepped crown, a moulded plinth, and as many shelf levels as
+the books need. Hover a spine (or tab to it) and that volume pulls out of
+the case and turns to show its cover, with a bookmark carrying the title and
+author.
+
+A few things are worth knowing about how it behaves:
+
+- **Nothing about a book's appearance is random.** Its spine thickness comes
+  from its page count, and its height and binding cloth from a hash of its
+  ISBN — so the same book looks the same on every device and after every
+  reload, and a thick book looks thick.
+- **The shelf fills itself.** Books are packed onto a board until the board
+  runs out of width, then another shelf is hung beneath it inside the same
+  case. Resize the window and the shelves re-flow.
+- **The shelf makes room.** When a book opens, the books after it slide
+  aside so the cover never lies on top of them.
+- **It waits for you.** A book opens only once the pointer has settled on
+  it, so sweeping along a shelf doesn't set the whole row going.
+
+Everything from earlier versions is still here — multiple copies, temporary
+checkouts, Lexile and grade levels, categories and synopses, bulk shelving,
+Excel export, reading stats. Two switches are new:
+
+- **Spines / Cards** in the toolbar, next to the search box. Cards is the
+  grid from 2.x, unchanged; the choice is remembered and applies to every
+  list on every page.
+- The **Theme** button now opens onto a light default. All six themes were
+  re-cut for the new look; the bookcase takes its wood and brass from
+  whichever one is picked.
+
+On the Check Out page the shelf is the browsing surface and the lending slip
+opens beneath it when you pick a book, so who-has-what stays a readable list
+of loans rather than a wall of covers.
+
 ## 1. Requirements
 
 - [Node.js](https://nodejs.org) version 18 or newer.

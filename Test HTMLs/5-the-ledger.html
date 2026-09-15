@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>My Shelves — Direction 5: The Ledger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ledger:     #f4f0e4;   /* ledger stock */
+    --ledger-alt: #ece6d5;   /* alternating band */
+    --rule:       #c2b89c;   /* printed rule */
+    --rule-hair:  #ded5be;
+    --ink:        #1f2733;   /* iron-gall blue-black */
+    --ink-soft:   #5f6b78;
+    --red-rule:   #a83f33;   /* the red margin line */
+    --green:      #2f6042;   /* posted / in */
+    --amber:      #8a6114;   /* due today */
+    --slate:      #22303c;   /* header bar */
+    --slate-2:    #2e4050;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #dfd8c4;
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', system-ui, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+  [hidden] { display: none !important; }
+  .num { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+
+  /* ---------- mock switcher ---------- */
+  .mock-bar {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 8px 14px; background: #161d24; color: #c3cdd6;
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: .04em;
+    border-bottom: 3px solid var(--red-rule);
+  }
+  .mock-bar strong { color: #f0e5cd; }
+  .mock-bar button {
+    font: inherit; cursor: pointer; padding: 5px 12px; border-radius: 2px;
+    background: transparent; color: #c3cdd6; border: 1px solid #3d4a55;
+  }
+  .mock-bar button.on { background: #f0e5cd; border-color: #f0e5cd; color: #161d24; font-weight: 600; }
+
+  .screen { display: none; }
+  .screen.on { display: block; }
+
+  /* ---------- the sheet ---------- */
+  .sheet {
+    max-width: 1400px; margin: 0 auto; background: var(--ledger);
+    box-shadow: 0 0 0 1px var(--rule), 0 18px 44px rgba(31,39,51,.22);
+    min-height: 100vh;
+  }
+
+  /* masthead = ledger header block */
+  .masthead {
+    background: var(--slate); color: #eee6d3;
+    padding: 16px 20px; display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap;
+    border-bottom: 3px solid var(--red-rule);
+  }
+  .masthead h1 {
+    font-family: 'IBM Plex Serif', serif; font-weight: 700;
+    font-size: 22px; margin: 0; letter-spacing: -.01em;
+  }
+  .masthead .slug {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    letter-spacing: .12em; color: #9fb0bd; text-transform: uppercase;
+  }
+  .nav { display: flex; gap: 2px; margin-left: auto; flex-wrap: wrap; }
+  .nav a {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: .06em;
+    padding: 6px 13px; color: #c3cdd6; text-decoration: none;
+    border: 1px solid transparent; border-radius: 2px;
+  }
+  .nav a.on { background: var(--ledger); color: var(--ink); font-weight: 600; }
+
+  /* the one control row */
+  .bar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    padding: 10px 20px; background: var(--ledger-alt);
+    border-bottom: 1px solid var(--rule);
+  }
+  .bar input[type=search] {
+    flex: 1 1 260px; min-width: 0; font: inherit;
+    font-family: 'IBM Plex Mono', monospace; font-size: 13px;
+    padding: 7px 11px; border: 1px solid var(--rule); border-radius: 2px; background: #fbf8ef;
+  }
+  .chip {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; cursor: pointer;
+    padding: 6px 11px; border: 1px solid var(--rule); border-radius: 2px;
+    background: #fbf8ef; color: var(--ink-soft);
+  }
+  .chip.on { background: var(--slate); border-color: var(--slate); color: #f0e5cd; }
+  .chip.act { background: var(--red-rule); border-color: var(--red-rule); color: #fff2ec; font-weight: 500; }
+  .tot {
+    margin-left: auto; font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    letter-spacing: .1em; color: var(--ink-soft); text-transform: uppercase;
+  }
+
+  /* ---------- the ledger table ---------- */
+  .scroller { overflow-x: auto; }
+  table.ledger { border-collapse: collapse; width: 100%; min-width: 900px; }
+  table.ledger thead th {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--slate-2); color: #dbe3ea;
+    font-family: 'IBM Plex Mono', monospace; font-weight: 500;
+    font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+    text-align: left; padding: 9px 10px; white-space: nowrap;
+    border-right: 1px solid #3d4a55;
+  }
+  table.ledger thead th:last-child { border-right: 0; }
+  table.ledger tbody tr { border-bottom: 1px solid var(--rule-hair); }
+  table.ledger tbody tr:nth-child(even) { background: var(--ledger-alt); }
+  table.ledger tbody tr:hover { background: #fdf6df; }
+  table.ledger td {
+    padding: 7px 10px; vertical-align: middle;
+    border-right: 1px solid var(--rule-hair);
+  }
+  table.ledger td:last-child { border-right: 0; }
+  /* the red margin rule after the accession number */
+  table.ledger td.acc, table.ledger th.acc {
+    border-right: 2px solid var(--red-rule);
+    color: var(--ink-soft); width: 1%; white-space: nowrap;
+  }
+  td.ti { font-family: 'IBM Plex Serif', serif; font-weight: 600; font-size: 15px; line-height: 1.25; }
+  td.au { font-family: 'IBM Plex Serif', serif; font-style: italic; color: var(--ink-soft); white-space: nowrap; }
+  td.r { text-align: right; }
+  .spine {
+    display: inline-block; width: 7px; height: 26px; border-radius: 1px;
+    vertical-align: -7px; margin-right: 9px; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  }
+  .tag {
+    display: inline-block; font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px; letter-spacing: .05em; padding: 2px 6px; border-radius: 2px;
+    border: 1px solid var(--rule); background: #fbf8ef; color: var(--ink-soft);
+  }
+  .tag.in    { border-color: #9dbfa9; background: #eaf3ed; color: var(--green); }
+  .tag.out   { border-color: #d6a49c; background: #f9ecea; color: var(--red-rule); }
+  .tag.today { border-color: #d8bf85; background: #f8f1df; color: var(--amber); }
+  .bars { display: inline-flex; gap: 2px; vertical-align: -2px; }
+  .bars i { width: 7px; height: 14px; border-radius: 1px; display: block; background: var(--green); }
+  .bars i.o { background: var(--red-rule); }
+  .lnk {
+    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    color: var(--slate); text-decoration: none; border-bottom: 1px solid var(--rule);
+    cursor: pointer; white-space: nowrap;
+  }
+  .lnk:hover { border-bottom-color: var(--slate); }
+
+  /* detail row that expands beneath */
+  tr.detail td {
+    background: #fbf8ef; border-top: 2px solid var(--slate-2); padding: 0;
+  }
+  .dwrap { display: flex; gap: 22px; padding: 18px 20px; flex-wrap: wrap; }
+  .dcover {
+    width: 132px; height: 198px; flex: none; border-radius: 2px;
+    box-shadow: 0 6px 16px rgba(31,39,51,.3);
+  }
+  .dbody { flex: 1 1 320px; min-width: 0; }
+  .dbody h3 { font-family: 'IBM Plex Serif', serif; font-size: 20px; margin: 0 0 3px; }
+  .dbody .dsub { font-family: 'IBM Plex Serif', serif; font-style: italic; color: var(--ink-soft); margin-bottom: 12px; }
+  .facts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    gap: 1px; background: var(--rule-hair); border: 1px solid var(--rule-hair); margin-bottom: 14px;
+  }
+  .facts div { background: #fbf8ef; padding: 7px 9px; }
+  .facts dt, .facts .k {
+    font-family: 'IBM Plex Mono', monospace; font-size: 9.5px; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 2px;
+  }
+  .facts .v { font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 500; }
+  .syn { font-family: 'IBM Plex Serif', serif; font-size: 14.5px; line-height: 1.6; color: #35404d; margin: 0 0 12px; }
+  .cats { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 12px; }
+  .btn {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; cursor: pointer;
+    padding: 7px 13px; border-radius: 2px;
+    border: 1px solid var(--slate); background: var(--slate); color: #f0e5cd;
+  }
+  .btn.ghost { background: transparent; color: var(--slate); }
+  .btn.danger { border-color: var(--red-rule); color: var(--red-rule); background: transparent; }
+
+  /* ---------- add screen ---------- */
+  .pad { padding: 20px; }
+  .lanes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .lane {
+    border: 1px solid var(--rule); background: #fbf8ef; border-radius: 2px; padding: 16px;
+  }
+  .lane.hot { border: 2px solid var(--red-rule); background: #fdf6ee; }
+  .lane .k {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 7px;
+  }
+  .lane h3 { font-family: 'IBM Plex Serif', serif; font-size: 17px; margin: 0 0 6px; }
+  .lane p { color: var(--ink-soft); font-size: 13px; margin: 0 0 12px; line-height: 1.5; }
+  .fld {
+    font-family: 'IBM Plex Mono', monospace; font-size: 13px;
+    padding: 6px 8px; border: 1px solid var(--rule); border-radius: 2px;
+    background: #fff; width: 72px;
+  }
+  .sechead {
+    font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--ink-soft);
+    padding: 18px 20px 8px; border-bottom: 1px solid var(--rule);
+  }
+  @media (max-width: 620px) { .dcover { width: 96px; height: 144px; } }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <strong>Direction 5 · The Ledger</strong>
+  <button class="on" data-go="lib">Library</button>
+  <button data-go="out">Check Out</button>
+  <button data-go="add">Add</button>
+  <span style="margin-left:auto">density · alignment · one row per title</span>
+</div>
+
+<!-- ================= LIBRARY ================= -->
+<section class="screen on" id="lib">
+  <div class="sheet">
+    <div class="masthead">
+      <h1>My Shelves</h1>
+      <span class="slug">Room 214 · Accession Register</span>
+      <nav class="nav">
+        <a class="on" href="#">Library</a><a href="#">Shelves</a><a href="#">Check Out</a><a href="#">Add</a><a href="#">Export</a>
+      </nav>
+    </div>
+
+    <div class="bar">
+      <input type="search" placeholder="title / author / isbn …" />
+      <button class="chip on">All</button>
+      <button class="chip">In</button>
+      <button class="chip">Out</button>
+      <button class="chip">Grade ▾</button>
+      <button class="chip">Lexile ▾</button>
+      <button class="chip act">＋ Add</button>
+      <span class="tot">7 titles · 15 copies · 4 out</span>
+    </div>
+
+    <div class="scroller">
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th class="acc">№</th>
+            <th>Title</th>
+            <th>Author</th>
+            <th>ISBN</th>
+            <th>Copies</th>
+            <th>Status</th>
+            <th>Lex</th>
+            <th>Gr</th>
+            <th>Shelf</th>
+            <th>Pp</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="acc num">0001</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#8a5a2b,#4a2d12)"></span>Holes</td>
+            <td class="au">Sachar, Louis</td>
+            <td class="num">9780440414803</td>
+            <td><span class="bars"><i></i><i></i><i class="o"></i></span> <span class="num">2/3</span></td>
+            <td><span class="tag in">ON SHELF</span></td>
+            <td class="num r">660L</td>
+            <td class="num r">5</td>
+            <td>Grade 5</td>
+            <td class="num r">233</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+
+          <tr class="detail">
+            <td colspan="11">
+              <div class="dwrap">
+                <div class="dcover" style="background:linear-gradient(150deg,#8a5a2b,#4a2d12)"></div>
+                <div class="dbody">
+                  <h3>Holes</h3>
+                  <div class="dsub">Louis Sachar · Farrar, Straus and Giroux · 1998</div>
+                  <div class="facts">
+                    <div><div class="k">Lexile</div><div class="v">660L</div></div>
+                    <div><div class="k">Grade</div><div class="v">5</div></div>
+                    <div><div class="k">Pages</div><div class="v">233</div></div>
+                    <div><div class="k">Copies</div><div class="v">3</div></div>
+                    <div><div class="k">On shelf</div><div class="v" style="color:var(--green)">2</div></div>
+                    <div><div class="k">Out</div><div class="v" style="color:var(--red-rule)">1</div></div>
+                  </div>
+                  <p class="syn">Stanley Yelnats is sent to Camp Green Lake, a boys' detention centre in the Texas desert, where the warden makes the inmates dig a hole five feet deep and five feet across every single day. Stanley begins to suspect they are not just building character.</p>
+                  <div class="cats">
+                    <span class="tag">Juvenile Fiction</span><span class="tag">Adventure</span>
+                    <span class="tag">Friendship</span><span class="tag">Humorous Stories</span>
+                    <span class="tag">Mystery</span><span class="tag">+4 more ▾</span>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="btn">Check out a copy</button>
+                    <button class="btn ghost">Edit</button>
+                    <button class="btn ghost">Add a copy</button>
+                    <button class="btn danger">Remove</button>
+                  </div>
+                  <div style="margin-top:12px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft)">
+                    OUT: Ava Chen · due 2026-09-22
+                  </div>
+                </div>
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="acc num">0002</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#2f4a52,#16262c)"></span>The Giver</td>
+            <td class="au">Lowry, Lois</td>
+            <td class="num">9780544336261</td>
+            <td><span class="bars"><i></i><i></i></span> <span class="num">2/2</span></td>
+            <td><span class="tag in">ON SHELF</span></td>
+            <td class="num r">760L</td>
+            <td class="num r">6</td>
+            <td>Grade 6</td>
+            <td class="num r">208</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">0003</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#6d2f2a,#331211)"></span>Bridge to Terabithia</td>
+            <td class="au">Paterson, Katherine</td>
+            <td class="num">9780064401845</td>
+            <td><span class="bars"><i class="o"></i></span> <span class="num">0/1</span></td>
+            <td><span class="tag out">ALL OUT · LATE</span></td>
+            <td class="num r">810L</td>
+            <td class="num r">5</td>
+            <td>Grade 5</td>
+            <td class="num r">144</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">0004</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#4a6b52,#1d2f22)"></span>Wonder</td>
+            <td class="au">Palacio, R. J.</td>
+            <td class="num">9780375869020</td>
+            <td><span class="bars"><i></i><i></i><i></i><i class="o"></i></span> <span class="num">3/4</span></td>
+            <td><span class="tag today">1 DUE TODAY</span></td>
+            <td class="num r">790L</td>
+            <td class="num r">5</td>
+            <td>Grade 5</td>
+            <td class="num r">315</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">0005</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#5c4a7a,#241b33)"></span>Number the Stars</td>
+            <td class="au">Lowry, Lois</td>
+            <td class="num">9780547577098</td>
+            <td><span class="bars"><i></i><i></i></span> <span class="num">2/2</span></td>
+            <td><span class="tag in">ON SHELF</span></td>
+            <td class="num r">670L</td>
+            <td class="num r">5</td>
+            <td>Grade 5</td>
+            <td class="num r">137</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">0006</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#7a5a20,#3a2a0c)"></span>Hatchet</td>
+            <td class="au">Paulsen, Gary</td>
+            <td class="num">9781416936473</td>
+            <td><span class="bars"><i></i></span> <span class="num">1/1</span></td>
+            <td><span class="tag in">ON SHELF</span></td>
+            <td class="num r">1020L</td>
+            <td class="num r">6</td>
+            <td>Survival</td>
+            <td class="num r">208</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">0007</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#9a5230,#4a2114)"></span>Esperanza Rising</td>
+            <td class="au">Ryan, Pam Muñoz</td>
+            <td class="num">9780439120425</td>
+            <td><span class="bars"><i></i><i class="o"></i></span> <span class="num">1/2</span></td>
+            <td><span class="tag in">ON SHELF</span></td>
+            <td class="num r">750L</td>
+            <td class="num r">5</td>
+            <td>Grade 5</td>
+            <td class="num r">262</td>
+            <td><a class="lnk">open ▸</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CHECK OUT ================= -->
+<section class="screen" id="out">
+  <div class="sheet">
+    <div class="masthead">
+      <h1>Circulation</h1>
+      <span class="slug">Room 214 · Day Book · 2026-09-15</span>
+      <nav class="nav">
+        <a href="#">Library</a><a href="#">Shelves</a><a class="on" href="#">Check Out</a><a href="#">Add</a><a href="#">Export</a>
+      </nav>
+    </div>
+
+    <div class="bar">
+      <input type="search" placeholder="scan barcode or type a title to lend …" />
+      <button class="chip on">Lend</button>
+      <button class="chip">Return</button>
+      <button class="chip">Temporary (today)</button>
+      <span class="tot">4 out · 1 overdue</span>
+    </div>
+
+    <div class="sechead" style="color:var(--red-rule)">Overdue — 1</div>
+    <div class="scroller">
+      <table class="ledger">
+        <thead>
+          <tr><th class="acc">№</th><th>Title</th><th>Borrower</th><th>Out</th><th>Due</th><th>Late by</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr style="background:#f9ecea">
+            <td class="acc num">0003</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#6d2f2a,#331211)"></span>Bridge to Terabithia</td>
+            <td>Marcus Webb</td>
+            <td class="num">2026-08-28</td>
+            <td class="num">2026-09-09</td>
+            <td class="num r" style="color:var(--red-rule);font-weight:600">6 d</td>
+            <td><button class="btn">Mark returned</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sechead">Out on loan — 3</div>
+    <div class="scroller">
+      <table class="ledger">
+        <thead>
+          <tr><th class="acc">№</th><th>Title</th><th>Borrower</th><th>Copy</th><th>Out</th><th>Due</th><th>Kind</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="acc num">0001</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#8a5a2b,#4a2d12)"></span>Holes</td>
+            <td>Ava Chen</td><td class="num">1 / 3</td>
+            <td class="num">2026-09-08</td><td class="num">2026-09-22</td>
+            <td><span class="tag">standard</span></td>
+            <td><button class="btn ghost">Mark returned</button></td>
+          </tr>
+          <tr>
+            <td class="acc num">0004</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#4a6b52,#1d2f22)"></span>Wonder</td>
+            <td>Diego Ramos</td><td class="num">2 / 4</td>
+            <td class="num">2026-09-15</td><td class="num" style="color:var(--amber);font-weight:600">TODAY 15:15</td>
+            <td><span class="tag today">temporary</span></td>
+            <td><button class="btn ghost">Mark returned</button></td>
+          </tr>
+          <tr>
+            <td class="acc num">0007</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#9a5230,#4a2114)"></span>Esperanza Rising</td>
+            <td>Priya Nair</td><td class="num">1 / 2</td>
+            <td class="num">2026-09-10</td><td class="num">2026-09-24</td>
+            <td><span class="tag">standard</span></td>
+            <td><button class="btn ghost">Mark returned</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADD ================= -->
+<section class="screen" id="add">
+  <div class="sheet">
+    <div class="masthead">
+      <h1>Accessions</h1>
+      <span class="slug">Room 214 · Intake · 3 staged</span>
+      <nav class="nav">
+        <a href="#">Library</a><a href="#">Shelves</a><a href="#">Check Out</a><a class="on" href="#">Add</a><a href="#">Export</a>
+      </nav>
+    </div>
+
+    <div class="pad">
+      <div class="lanes">
+        <div class="lane hot">
+          <div class="k">Method 01</div>
+          <h3>Scan a barcode</h3>
+          <p>Handheld scanner listening — beep and the row appears below. Camera also works.</p>
+          <button class="btn">Use camera instead</button>
+        </div>
+        <div class="lane">
+          <div class="k">Method 02</div>
+          <h3>Type an ISBN</h3>
+          <p>Thirteen digits from the back cover.</p>
+          <input class="fld" style="width:100%" placeholder="978…" />
+        </div>
+        <div class="lane">
+          <div class="k">Method 03</div>
+          <h3>Enter by hand</h3>
+          <p>No barcode? Fill a blank record yourself.</p>
+          <button class="btn ghost">Blank record</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bar">
+      <span class="tot" style="margin:0">Staged for accession — 3</span>
+      <button class="chip">Shelf: Grade 5 ▾</button>
+      <button class="chip act">Accession all 3</button>
+      <button class="chip">Clear</button>
+    </div>
+
+    <div class="scroller">
+      <table class="ledger">
+        <thead>
+          <tr><th class="acc">№</th><th>Title</th><th>Author</th><th>ISBN</th><th>Lexile</th><th>Grade</th><th>Copies</th><th>Shelf</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="acc num">new</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#4a6b52,#1d2f22)"></span>Maniac Magee</td>
+            <td class="au">Spinelli, Jerry</td>
+            <td class="num">9780316809061</td>
+            <td><input class="fld" value="820L" /></td>
+            <td><input class="fld" style="width:52px" value="5" /></td>
+            <td><input class="fld" style="width:52px" value="2" /></td>
+            <td><button class="chip">Grade 5 ▾</button></td>
+            <td><a class="lnk">remove ✕</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">new</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#3f5a6b,#1b262d)"></span>The Westing Game</td>
+            <td class="au">Raskin, Ellen</td>
+            <td class="num">9780142401200</td>
+            <td><input class="fld" value="750L" /></td>
+            <td><input class="fld" style="width:52px" value="6" /></td>
+            <td><input class="fld" style="width:52px" value="1" /></td>
+            <td><button class="chip">Grade 6 ▾</button></td>
+            <td><a class="lnk">remove ✕</a></td>
+          </tr>
+          <tr>
+            <td class="acc num">new</td>
+            <td class="ti"><span class="spine" style="background:linear-gradient(180deg,#7a4a6b,#2d1a28)"></span>Frindle</td>
+            <td class="au">Clements, Andrew</td>
+            <td class="num">9780689818769</td>
+            <td><input class="fld" value="830L" /></td>
+            <td><input class="fld" style="width:52px" value="4" /></td>
+            <td><input class="fld" style="width:52px" value="1" /></td>
+            <td><button class="chip">Grade 5 ▾</button></td>
+            <td><a class="lnk">remove ✕</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="height:60px"></div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.mock-bar button[data-go]').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.mock-bar button[data-go]').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === b.dataset.go));
+      window.scrollTo(0, 0);
+    });
+  });
+</script>
+</body>
+</html>

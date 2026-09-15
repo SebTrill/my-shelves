@@ -74,10 +74,10 @@ async function loadBooks(query = '') {
   libraryBooksCache = books;
 
   countEl.textContent = `${books.length} book${books.length === 1 ? '' : 's'}`;
-  gridEl.innerHTML = books.length
-    ? books.map(bookCard).join('')
-    : `<div class="empty">No books match this search on this shelf yet.</div>`;
+  renderBookList(gridEl, books, { emptyText: 'No books match this search on this shelf yet.' });
 }
+
+initViewSwitch(document.getElementById('view-switch'), () => loadBooks(searchEl ? searchEl.value : ''));
 
 gridEl.addEventListener('click', async (e) => {
   const removeBtn = e.target.closest('.remove');
@@ -87,7 +87,7 @@ gridEl.addEventListener('click', async (e) => {
     return;
   }
 
-  const card = e.target.closest('.card');
+  const card = e.target.closest('.card, .book-spine');
   if (card) {
     const book = bookById(card.dataset.id);
     if (book) bookModal.open(book);
