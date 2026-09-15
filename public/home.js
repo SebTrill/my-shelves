@@ -162,8 +162,17 @@ recentlyAddedLibFilter.addEventListener('change', () => {
 
 async function loadDashboard() {
   const params = new URLSearchParams({ readingLib, addedLib });
-  const res = await fetch(`/api/home-summary?${params.toString()}`);
-  const data = await res.json();
+  let data;
+  try {
+    const res = await fetch(`/api/home-summary?${params.toString()}`);
+    if (!res.ok) throw new Error(`home-summary responded ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    // Say so on the page rather than rendering nothing at all.
+    kpiRowEl.textContent = "Couldn't reach the server — try reloading.";
+    console.error('Could not load the dashboard:', err);
+    return;
+  }
 
   kpiRowEl.innerHTML = heroSentence(data.totals || {
     libraries: data.totalLibraries, titles: data.totalBooks, copies: data.totalBooks, out: data.checkedOut, overdue: 0,

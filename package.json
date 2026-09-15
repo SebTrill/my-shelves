@@ -1,6 +1,6 @@
 {
   "name": "my-shelves",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Scan book barcodes (camera or USB/Bluetooth scanner) to build a personal library.",
   "main": "server.js",
   "type": "commonjs",

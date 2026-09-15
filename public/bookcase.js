@@ -314,5 +314,17 @@
     cancelDrift(container);
   }
 
-  window.Bookcase = { render: render, spineColor: spineColor, redraw: draw };
+  /* A miniature of a spine, for the little bookcases that stand in for a
+     whole library on the home page. Same seed, so a book's colour there
+     matches its colour on the real shelf. */
+  function miniSpine(book) {
+    var g = geometry(book);
+    return {
+      w: Math.max(5, Math.round(g.w * 0.34)),
+      h: Math.round(g.h * 0.42),
+      color: clothOf(book)[0]
+    };
+  }
+
+  window.Bookcase = { render: render, spineColor: spineColor, miniSpine: miniSpine, redraw: draw };
 })();
