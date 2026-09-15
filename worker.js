@@ -1462,17 +1462,31 @@ app.get('/api/genres', async (req, res) => {
 
 // ---------- Libraries ----------
 
+// How many spines a little bookcase draws before it stops.
+const MINI_SPINE_LIMIT = 16;
+
 app.get('/api/libraries', async (req, res) => {
-  // Each library is drawn as a little bookcase in the gallery, so send a
-  // handful of its books along — just enough to raise spines from.
   const libs = await listLibrariesWithCounts();
-  for (const lib of libs) {
-    lib.spines = lib.slug
-      ? await dbAll(
-          'SELECT id, isbn, title, page_count FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 16',
-          lib.slug
-        )
-      : [];
+  // Each library is drawn as a little bookcase in the gallery, so send a
+  // handful of its books along — just enough to raise spines from. One
+  // query for the lot rather than one per library: the gallery is the
+  // first thing the app asks for, and it must not get slower or more
+  // fragile as libraries are added.
+  try {
+    const spines = await dbAll(
+      'SELECT id, isbn, title, page_count, library FROM books ORDER BY added_at DESC'
+    );
+    const byLibrary = new Map();
+    for (const row of spines) {
+      const list = byLibrary.get(row.library) || [];
+      if (list.length < MINI_SPINE_LIMIT) list.push(row);
+      byLibrary.set(row.library, list);
+    }
+    libs.forEach((lib) => { lib.spines = byLibrary.get(lib.slug) || []; });
+  } catch (err) {
+    // The gallery is still useful without the little bookcases, so a
+    // failure here must never cost the user their list of libraries.
+    libs.forEach((lib) => { lib.spines = []; });
   }
   res.json(libs);
 });

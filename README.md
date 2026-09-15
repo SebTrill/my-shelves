@@ -52,6 +52,19 @@ New in the backend to support the new Home page: `/api/home-summary` now also
 returns per-library counts and spines, every loan due today or overdue, and
 collection totals; `/api/libraries` returns a handful of spines per library.
 
+### 3.1.1 — fixes
+
+- **The Libraries page could come up empty.** `GET /api/libraries` fetched each
+  library's spines with its own query — one round-trip per library on top of the
+  list itself. Against a local database that is instant; against a remote D1 it
+  is several sequential round-trips, and if the request failed for any reason the
+  page rendered nothing at all, not even its "All libraries" and "Add" cards.
+  The endpoint now fetches every library's spines in a single query, and falls
+  back to sending no spines rather than failing outright.
+- **The Libraries page and Home now fail visibly.** If the server can't be
+  reached, the gallery still renders what it can and says so, instead of leaving
+  a blank page.
+
 ## 1. Requirements
 
 - [Node.js](https://nodejs.org) version 18 or newer.
