@@ -592,6 +592,92 @@ async function fetchOpenLibrarySynopsis(isbn) {
   }
 }
 
+// ---------- Category hygiene ----------
+// Open Library subjects in particular are a mix of real subject headings and
+// machine tags — "series:Luz_e_Escuridão", "nyt:chapter-books", "lending
+// library", "Protected DAISY", "Accessible book". Those are cataloguing
+// exhaust, not something to show a reader or to title a genre with, so they
+// are dropped before anything downstream sees them.
+const CATEGORY_JUNK_PATTERNS = [
+  /:/,                       // machine tags: "series:…", "nyt:…", "award:…"
+  /_/,                       // slugified tags: "accessible_book"
+  /^\d+$/,                   // bare numbers
+  /\bdaisy\b/i,              // "Protected DAISY"
+  /accessible book/i,
+  /^in library$/i,
+  /lending library/i,
+  /internet archive/i,
+  /overdrive/i,
+  /^large type books$/i,
+  /^reading level/i,
+  /^open library/i,
+  /^ol\d+/i,
+];
+
+// Words that mark a category as a genuinely useful shelf label rather than an
+// incidental one, used to rank the keepers.
+const CATEGORY_QUALITY_WORDS =
+  /\b(fiction|nonfiction|non-fiction|fantasy|science|history|biography|mystery|romance|adventure|poetry|drama|humor|horror|thriller|juvenile|young adult|children|classic|literature|art|music|travel|cooking|philosophy|religion|politics|business|education|reference|graphic novel|comics|memoir|essays|short stories)\b/i;
+
+function isUsableCategory(raw) {
+  const value = String(raw || '').trim();
+  if (value.length < 2 || value.length > 60) return false;
+  return !CATEGORY_JUNK_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+// Higher scores sort first, so the ten shown by default are the ten most
+// recognisable ones rather than whatever order the API happened to return.
+function categoryScore(value) {
+  let score = 0;
+  if (CATEGORY_QUALITY_WORDS.test(value)) score += 10;
+  const words = value.split(/\s+/).length;
+  if (words <= 4) score += 4;
+  else if (words <= 6) score += 1;
+  // Prefer properly capitalised headings over shouty or lowercase fragments.
+  if (/^[A-Z]/.test(value)) score += 2;
+  if (value === value.toUpperCase() && value.length > 4) score -= 3;
+  if (value.length <= 28) score += 1;
+  return score;
+}
+
+// Clean, de-duplicate and rank a raw category/subject list. Google Books uses
+// slash-delimited paths ("Juvenile Fiction / Animals / General"), so those are
+// split into their parts first.
+function cleanCategories(rawList) {
+  const parts = [];
+  for (const raw of rawList || []) {
+    String(raw || '')
+      .split('/')
+      .map((piece) => piece.trim())
+      .filter(Boolean)
+      .forEach((piece) => parts.push(piece));
+  }
+
+  const seen = new Map();
+  for (const part of parts) {
+    if (!isUsableCategory(part)) continue;
+    if (/^general$/i.test(part)) continue; // "…/ General" says nothing
+    const key = part.toLowerCase();
+    if (!seen.has(key)) seen.set(key, part);
+  }
+
+  return [...seen.values()].sort((a, b) => categoryScore(b) - categoryScore(a));
+}
+
+// The genre is one human-readable label, taken from the best-ranked category
+// that survived cleaning. Anything that wouldn't read sensibly on a shelf
+// leaves the genre empty rather than filling it with noise.
+function deriveGenreFromCategories(cleanList, rawList) {
+  const joined = (rawList || []).join(' ').toLowerCase();
+  let fictionType = 'Unknown';
+  if (/nonfiction|non-fiction/.test(joined)) fictionType = 'Nonfiction';
+  else if (/fiction/.test(joined)) fictionType = 'Fiction';
+
+  // Prefer a category that actually reads like a genre.
+  const genre = cleanList.find((c) => CATEGORY_QUALITY_WORDS.test(c)) || cleanList[0] || null;
+  return { genre: genre || null, fictionType };
+}
+
 // Guess a single genre label + fiction/nonfiction classification from the
 // category/subject metadata a lookup API returns — no extra API calls, just
 // reads what Google Books / Open Library already gave us.
@@ -652,72 +738,128 @@ function bestCoverUrl(links, keys) {
 // Look up book metadata by ISBN, trying Google Books first, then
 // falling back to the Open Library API if nothing is found.
 async function lookupBook(isbn) {
-  // --- Google Books ---
+  // Both sources are consulted and MERGED, rather than returning on the first
+  // hit. Google Books has an entry for nearly every ISBN but frequently omits
+  // the description, while Open Library carries a work-level synopsis — so
+  // returning early on a Google hit left almost every book with no synopsis at
+  // all. Each field now comes from whichever source actually has it.
+  const [google, openLibrary] = await Promise.all([
+    lookupGoogleBooks(isbn),
+    lookupOpenLibrary(isbn),
+  ]);
+
+  if (!google && !openLibrary) return null;
+
+  const primary = google || openLibrary;
+  const secondary = google ? openLibrary : null;
+
+  const pick = (field) => {
+    const first = primary && primary[field];
+    if (first !== null && first !== undefined && first !== '') return first;
+    const second = secondary && secondary[field];
+    return second !== null && second !== undefined && second !== '' ? second : '';
+  };
+
+  // Categories from both sources are pooled, then cleaned and ranked once.
+  const rawCategories = [
+    ...((primary && primary.rawCategories) || []),
+    ...((secondary && secondary.rawCategories) || []),
+  ];
+  const cleanList = cleanCategories(rawCategories);
+  const { genre, fictionType } = deriveGenreFromCategories(cleanList, rawCategories);
+
+  const pageCount = (primary && primary.page_count) || (secondary && secondary.page_count) || null;
+
+  return {
+    title: pick('title') || 'Unknown title',
+    authors: pick('authors') || 'Unknown author',
+    publisher: pick('publisher'),
+    published_date: pick('published_date'),
+    page_count: pageCount,
+    description: pick('description'),
+    cover_url: pick('cover_url'),
+    source: google && openLibrary ? 'google-books+open-library' : primary.source,
+    genre,
+    fiction_type: fictionType,
+    categories: cleanList.join(', '),
+    grade_level: suggestGradeLevel(cleanList.concat(rawCategories)),
+  };
+}
+
+async function lookupGoogleBooks(isbn) {
   try {
     const res = await fetch(
       `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}`
     );
-    if (res.ok) {
-      const data = await res.json();
-      const item = data.items && data.items[0];
-      if (item && item.volumeInfo) {
-        const v = item.volumeInfo;
-        const { genre, fictionType } = deriveGenre(v.categories, null);
-        const categoryList = v.categories || [];
-        return {
-          title: v.title || 'Unknown title',
-          authors: (v.authors || []).join(', ') || 'Unknown author',
-          publisher: v.publisher || '',
-          published_date: v.publishedDate || '',
-          page_count: v.pageCount || null,
-          description: v.description || '',
-          cover_url: toHttps(bestCoverUrl(v.imageLinks, GOOGLE_COVER_KEYS)),
-          source: 'google-books',
-          genre,
-          fiction_type: fictionType,
-          categories: categoryList.join(', '),
-          grade_level: suggestGradeLevel(categoryList),
-        };
-      }
-    }
+    if (!res.ok) return null;
+    const data = await res.json();
+    const item = data.items && data.items[0];
+    if (!item || !item.volumeInfo) return null;
+
+    const v = item.volumeInfo;
+    return {
+      title: v.title || '',
+      authors: (v.authors || []).join(', '),
+      publisher: v.publisher || '',
+      published_date: v.publishedDate || '',
+      page_count: v.pageCount || null,
+      // Google returns the synopsis as HTML; strip it to plain text.
+      description: stripHtml(v.description || ''),
+      cover_url: toHttps(bestCoverUrl(v.imageLinks, GOOGLE_COVER_KEYS)),
+      source: 'google-books',
+      rawCategories: v.categories || [],
+    };
   } catch (err) {
     console.error('Google Books lookup failed:', err.message);
+    return null;
   }
+}
 
-  // --- Open Library fallback ---
+async function lookupOpenLibrary(isbn) {
   try {
     const res = await fetch(
       `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(
         isbn
       )}&format=json&jscmd=data`
     );
-    if (res.ok) {
-      const data = await res.json();
-      const entry = data[`ISBN:${isbn}`];
-      if (entry) {
-        const subjectNames = (entry.subjects || []).map((s) => s.name || s).filter(Boolean);
-        const { genre, fictionType } = deriveGenre(null, subjectNames);
-        return {
-          title: entry.title || 'Unknown title',
-          authors: (entry.authors || []).map((a) => a.name).join(', ') || 'Unknown author',
-          publisher: (entry.publishers || []).map((p) => p.name).join(', ') || '',
-          published_date: entry.publish_date || '',
-          page_count: entry.number_of_pages || null,
-          description: await fetchOpenLibrarySynopsis(isbn),
-          cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
-          source: 'open-library',
-          genre,
-          fiction_type: fictionType,
-          categories: subjectNames.join(', '),
-          grade_level: suggestGradeLevel(subjectNames),
-        };
-      }
-    }
+    if (!res.ok) return null;
+    const data = await res.json();
+    const entry = data[`ISBN:${isbn}`];
+    if (!entry) return null;
+
+    const subjectNames = (entry.subjects || []).map((s) => s.name || s).filter(Boolean);
+    return {
+      title: entry.title || '',
+      authors: (entry.authors || []).map((a) => a.name).join(', '),
+      publisher: (entry.publishers || []).map((p) => p.name).join(', '),
+      published_date: entry.publish_date || '',
+      page_count: entry.number_of_pages || null,
+      description: await fetchOpenLibrarySynopsis(isbn),
+      cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
+      source: 'open-library',
+      rawCategories: subjectNames,
+    };
   } catch (err) {
     console.error('Open Library lookup failed:', err.message);
+    return null;
   }
+}
 
-  return null;
+// Google Books descriptions arrive as HTML fragments (<p>, <br>, <i>…). Keep
+// the text and the paragraph breaks, drop the markup.
+function stripHtml(value) {
+  return String(value || '')
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/\s*p\s*>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 // ---------- API routes ----------

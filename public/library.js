@@ -404,7 +404,7 @@ shelvesOverviewEl.addEventListener('click', async (e) => {
 //   single — every scan is looked up and saved immediately (the original
 //            behavior, still the default).
 //   batch  — every scan is looked up but NOT saved; it's staged in the
-//            batch tray so a whole stack of books can be reviewed and then
+//            staging panel below so a whole stack can be reviewed, levelled
 //            committed in one go with "Add all".
 // ============================================================
 function initAddTab() {
@@ -420,12 +420,10 @@ function initAddTab() {
 
   const modeSwitch = document.getElementById('scan-mode');
   const modeHint = document.getElementById('scan-mode-hint');
-  const tray = document.getElementById('batch-tray');
-  const trayList = document.getElementById('batch-tray-list');
-  const traySubtitle = document.getElementById('batch-tray-subtitle');
-  const trayStatus = document.getElementById('batch-tray-status');
-  const trayCollapse = document.getElementById('batch-tray-collapse');
-  const trayClose = document.getElementById('batch-tray-close');
+  const batchPanel = document.getElementById('batch-panel');
+  const batchList = document.getElementById('batch-list');
+  const batchSubtitle = document.getElementById('batch-panel-subtitle');
+  const batchStatusEl = document.getElementById('batch-panel-status');
   const addAllBtn = document.getElementById('batch-add-all');
   const clearBtn = document.getElementById('batch-clear');
 
@@ -477,8 +475,8 @@ function initAddTab() {
   refreshAddShelfOptions();
 
   function showTrayStatus(message, type = 'pending') {
-    trayStatus.textContent = message;
-    trayStatus.className = 'batch-tray-status ' + type;
+    batchStatusEl.textContent = message;
+    batchStatusEl.className = 'batch-panel-status ' + type;
   }
 
   // Keep the scan box focused after anything that might have stolen focus —
@@ -488,41 +486,65 @@ function initAddTab() {
     if (document.activeElement !== hardwareInput) hardwareInput.focus();
   }
 
-  // ---------- Batch tray ----------
+  // ---------- Batch staging panel ----------
+  // Each staged row carries its OWN Lexile and grade-level inputs, so a stack
+  // of mixed books can be levelled individually before any of them are saved.
+  // The fields above the scan box act as defaults for newly scanned books.
   function renderBatchTray() {
     if (scanMode !== 'batch' || batch.length === 0) {
-      tray.hidden = true;
+      batchPanel.hidden = true;
       return;
     }
-    tray.hidden = false;
+    batchPanel.hidden = false;
 
-    traySubtitle.textContent = `${batch.length} book${batch.length === 1 ? '' : 's'} staged — nothing saved yet`;
+    batchSubtitle.textContent = `${batch.length} book${batch.length === 1 ? '' : 's'} staged — nothing saved yet`;
     addAllBtn.textContent = `Add all (${batch.length})`;
     addAllBtn.disabled = committing;
     clearBtn.disabled = committing;
 
-    trayList.innerHTML = batch
+    batchList.innerHTML = batch
       .map(
         (b, i) => `
-        <div class="batch-item" data-index="${i}">
-          <div class="batch-item-cover">${
+        <div class="batch-row" data-index="${i}">
+          <div class="batch-row-cover">${
             b.cover_url
               ? `<img src="${escapeHtml(b.cover_url)}" alt="" loading="lazy" />`
-              : '<span class="batch-item-cover-blank">📕</span>'
+              : '<span class="batch-row-cover-blank">📕</span>'
           }</div>
-          <div class="batch-item-info">
-            <div class="batch-item-title">${escapeHtml(b.title || 'Untitled')}</div>
-            <div class="batch-item-meta">${escapeHtml(b.authors || 'Unknown author')}</div>
-            <div class="batch-item-isbn">ISBN ${escapeHtml(b.isbn)}${
+          <div class="batch-row-info">
+            <div class="batch-row-title">${escapeHtml(b.title || 'Untitled')}</div>
+            <div class="batch-row-meta">${escapeHtml(b.authors || 'Unknown author')}</div>
+            <div class="batch-row-isbn">ISBN ${escapeHtml(b.isbn)}${
               b.page_count ? ` · ${b.page_count} pages` : ''
             }</div>
           </div>
-          <button class="batch-item-remove" data-remove="${i}" type="button" title="Remove from batch">✕</button>
+          <div class="batch-row-levels">
+            <label class="batch-row-field">
+              <span>Lexile</span>
+              <input type="text" data-field="lexile" data-index="${i}"
+                     value="${escapeHtml(b.lexile || '')}" placeholder="740L" maxlength="40" />
+            </label>
+            <label class="batch-row-field">
+              <span>Grade</span>
+              <input type="text" data-field="grade_level" data-index="${i}"
+                     value="${escapeHtml(b.grade_level || '')}" placeholder="4-6" maxlength="40" />
+            </label>
+          </div>
+          <button class="batch-row-remove" data-remove="${i}" type="button" title="Remove from batch">✕</button>
         </div>
       `
       )
       .join('');
   }
+
+  // Typing in a row's Lexile/grade box updates just that staged book. Kept as
+  // a delegated listener so it survives each re-render of the list.
+  batchList.addEventListener('input', (e) => {
+    const input = e.target.closest('input[data-field]');
+    if (!input) return;
+    const entry = batch[Number(input.dataset.index)];
+    if (entry) entry[input.dataset.field] = input.value;
+  });
 
   // Look up a scanned ISBN and stage it (batch mode) — never saves.
   async function stageIsbn(isbn) {
@@ -563,7 +585,15 @@ function initAddTab() {
         return;
       }
 
-      batch.push({ isbn: data.isbn, ...data.meta });
+      // Seed the row from the form's defaults, falling back to whatever the
+      // lookup suggested; either can then be edited per row.
+      const defaults = readingLevelOverrides();
+      batch.push({
+        isbn: data.isbn,
+        ...data.meta,
+        lexile: defaults.lexile || data.meta.lexile || '',
+        grade_level: defaults.grade_level || data.meta.grade_level || '',
+      });
       showAddStatus(`Staged "${data.meta.title}" — ${batch.length} in batch`, 'ok');
       renderBatchTray();
     } catch (err) {
@@ -585,11 +615,11 @@ function initAddTab() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          // The form's reading level (when filled in) applies to the whole
-          // stack, overriding the per-book guess made at staging time.
-          books: batch.map((b) => ({ ...b, ...readingLevelOverrides() })),
+          // Each row already carries its own reading level (seeded from the
+          // form defaults, then edited per book), so send them untouched.
+          books: batch,
           library: CURRENT_LIBRARY,
-          ...addOptions(),
+          shelf_id: addOptions().shelf_id,
         }),
       });
       const data = await res.json();
@@ -646,7 +676,7 @@ function initAddTab() {
         : 'Each scan is looked up and added to your library right away.';
   }
 
-  trayList.addEventListener('click', (e) => {
+  batchList.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-remove]');
     if (!btn || committing) return;
     batch.splice(Number(btn.dataset.remove), 1);
@@ -665,28 +695,12 @@ function initAddTab() {
     refocusScanner();
   });
 
-  trayClose.addEventListener('click', () => {
-    if (committing) return;
-    if (!confirmDiscard('Close the batch and discard them?')) return;
-    discardBatch();
-    setScanMode('single');
-    renderBatchTray();
-    showAddStatus('', 'pending');
-    refocusScanner();
-  });
-
-  trayCollapse.addEventListener('click', () => {
-    tray.classList.toggle('collapsed');
-    trayCollapse.textContent = tray.classList.contains('collapsed') ? '▴' : '▾';
-    refocusScanner();
-  });
-
   // ---------- Single vs batch mode ----------
   modeSwitch.addEventListener('click', (e) => {
     const btn = e.target.closest('.seg-btn[data-mode]');
     if (!btn || btn.dataset.mode === scanMode || committing) return;
 
-    // Switching back to one-at-a-time closes the tray, so check first.
+    // Switching back to one-at-a-time clears the staging panel, so check first.
     if (scanMode === 'batch' && !confirmDiscard('Switching to one at a time will discard them. Continue?')) {
       return;
     }

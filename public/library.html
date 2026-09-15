@@ -189,6 +189,28 @@
         </div>
       </div>
 
+      <!-- Batch staging list. Lives in the page rather than in a floating
+           tray so there's room to set each book's reading level before any of
+           them are saved. Hidden until the first book is staged. -->
+      <section class="batch-panel" id="batch-panel" hidden>
+        <div class="batch-panel-header">
+          <div>
+            <h3 class="batch-panel-title">Books to be added</h3>
+            <p class="batch-panel-subtitle" id="batch-panel-subtitle">Nothing staged yet</p>
+          </div>
+          <button class="ghost-btn" id="batch-clear" type="button">Clear all</button>
+        </div>
+
+        <div class="batch-list" id="batch-list"></div>
+
+        <div class="batch-panel-status" id="batch-panel-status"></div>
+
+        <div class="batch-panel-footer">
+          <button class="primary" id="batch-add-all" type="button">Add all</button>
+          <span class="batch-panel-hint">Nothing is saved to your library until you add them.</span>
+        </div>
+      </section>
+
       <details class="manual">
         <summary>Add a book manually (no barcode)</summary>
         <form id="manual-form" class="manual-form">
@@ -312,32 +334,6 @@
 
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>
-
-<!-- Batch scanning tray: pops up as soon as the first book is scanned in
-     batch mode and stays out of the way while scanning continues (it never
-     takes keyboard focus, so a handheld scanner keeps typing into the scan
-     box behind it). Nothing here is saved until "Add all" is clicked. -->
-<div class="batch-tray" id="batch-tray" hidden>
-  <div class="batch-tray-header">
-    <div>
-      <div class="batch-tray-title">Batch in progress</div>
-      <div class="batch-tray-subtitle" id="batch-tray-subtitle">0 books staged</div>
-    </div>
-    <div class="batch-tray-header-btns">
-      <button class="batch-tray-icon-btn" id="batch-tray-collapse" type="button" title="Hide list">▾</button>
-      <button class="batch-tray-icon-btn batch-tray-close" id="batch-tray-close" type="button" title="Close batch">✕</button>
-    </div>
-  </div>
-
-  <div class="batch-tray-list" id="batch-tray-list"></div>
-
-  <div class="batch-tray-status" id="batch-tray-status"></div>
-
-  <div class="batch-tray-footer">
-    <button class="primary" id="batch-add-all" type="button">Add all</button>
-    <button class="ghost-btn" id="batch-clear" type="button">Clear</button>
-  </div>
-</div>
 
 <div id="book-modal" class="modal-overlay">
   <div class="modal">
