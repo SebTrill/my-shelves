@@ -15,121 +15,115 @@
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
-<header>
-  <div class="header-inner">
-    <div class="header-row">
-      <div class="header-title-block">
-        <p class="eyebrow">Est. Personal Collection</p>
-        <h1>🏛️ My Shelves</h1>
-      </div>
-      <div class="theme-picker" id="theme-picker">
-        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
-        <div class="theme-panel" id="theme-panel"></div>
-      </div>
+<header class="nav-only">
+  <div class="title-block"></div>
+  <nav class="page-nav">
+    <a href="/home" class="active" data-page="home">Home</a>
+    <a href="/libraries" data-page="libraries">Libraries</a>
+    <a href="/checkout" data-page="checkout">Check Out</a>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <div class="theme-panel" id="theme-panel"></div>
     </div>
-  </div>
+  </nav>
 </header>
 
-<nav class="page-nav">
-  <div class="page-nav-inner">
-    <a href="/home" class="page-nav-link active" data-page="home">🏠 Home</a>
-    <a href="/libraries" class="page-nav-link" data-page="libraries">📚 Libraries</a>
-    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
-  </div>
-</nav>
-
 <main>
-  <section class="panel">
-    <h2><span class="card-label">Overview</span>Welcome back</h2>
 
-    <div class="stats-kpi-row" id="home-kpi-row"></div>
-
-    <div class="quick-links" id="quick-links">
-      <a class="quick-link-card" href="/libraries?intent=add">
-        <span class="quick-link-icon">📖</span>
-        <span class="quick-link-label">Add a Book</span>
-        <span class="quick-link-hint">Pick a library, then scan or add by hand</span>
-      </a>
-      <a class="quick-link-card" href="/libraries">
-        <span class="quick-link-icon">📚</span>
-        <span class="quick-link-label">Browse Libraries</span>
-        <span class="quick-link-hint">Your books, shelves, and reading stats</span>
-      </a>
-      <a class="quick-link-card" href="/checkout">
-        <span class="quick-link-icon">🔖</span>
-        <span class="quick-link-label">Check Out</span>
-        <span class="quick-link-hint">Lend a book and track who has it</span>
-      </a>
+  <section class="hero">
+    <div class="kicker">Est. Personal Collection</div>
+    <h1>My Shelves</h1>
+    <p id="home-kpi-row">Counting the shelves…</p>
+    <div class="acts">
+      <a class="pill solid" href="/libraries">Add a book</a>
+      <a class="pill" href="/checkout">Check one out</a>
+      <a class="pill" href="/libraries">Browse the shelves</a>
     </div>
   </section>
 
-  <!-- ================= FIND A BOOK ================= -->
-  <!-- Scan any book to find out whether it's already in one of your
-       libraries. If it is, you're taken straight to it; if not, you're
-       offered the chance to add it and pick which library it goes in. -->
-  <section class="panel">
-    <h2><span class="card-label">Lookup</span>Do I already have this book?</h2>
-    <p class="hint">Scan a barcode, use your camera, or type an ISBN — we'll tell you whether it's already on one of your shelves.</p>
+  <div class="doors">
+    <a class="door" href="/libraries">
+      <span class="glyph">▐▌▐│▌▐│▌</span>
+      <h3>Add a book</h3>
+      <p>Scan a barcode, type an ISBN, or write the record yourself. Pick which library it lands in first.</p>
+    </a>
+    <a class="door" href="/checkout">
+      <span class="glyph">⇄</span>
+      <h3>Check out &amp; return</h3>
+      <p>Lend a copy to a borrower, take one back, or set a temporary loan that's due before the bell.</p>
+    </a>
+    <a class="door" href="/libraries">
+      <span class="glyph">▤</span>
+      <h3>Browse the shelves</h3>
+      <p>Every case, spine by spine. Hover a book and it pulls out to show you its cover.</p>
+    </a>
+  </div>
 
-    <div class="scan-card" id="find-scan-card">
-      <div class="scan-card-header">
-        <span class="scan-card-icon" aria-hidden="true">🔎</span>
-        <div>
-          <div class="scan-card-title">Search by barcode or ISBN</div>
-          <div class="scan-card-subtitle">USB/Bluetooth scanner, your device's camera, or typed by hand</div>
-        </div>
-      </div>
+  <div class="sec-head">
+    <h2>Do I already have this one?</h2>
+    <span class="sub">before you buy another copy</span>
+  </div>
+  <div class="orn">❦</div>
 
-      <div class="scan-row">
-        <input
-          id="find-hardware-input"
-          type="text"
-          inputmode="numeric"
-          placeholder="Click here, then scan (or type an ISBN and press Enter)"
-          autocomplete="off"
-        />
-        <button id="find-camera-toggle" class="primary" type="button">📷 Scan with camera</button>
-      </div>
-
-      <div id="find-camera-wrap">
-        <div id="find-reader"></div>
-        <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
-      </div>
-
-      <div id="find-status"></div>
+  <div class="check">
+    <div class="cl">
+      <h3>Scan to check</h3>
+      <p>Point a USB or Bluetooth scanner at any book — the shop, a book fair, a donation box — or use your camera.</p>
     </div>
+    <input id="find-hardware-input" type="text" placeholder="Scan or type an ISBN, then press Enter" autocomplete="off" />
+    <button id="find-camera-toggle" type="button" class="pill">📷 Camera</button>
+  </div>
+  <div id="find-status"></div>
+  <div id="find-camera-wrap"><div id="find-reader"></div></div>
+
+  <div class="sec-head">
+    <h2>Your libraries</h2>
+    <span class="sub">pick one to open</span>
+  </div>
+  <div class="orn">❦</div>
+  <div class="cases" id="home-libraries"></div>
+
+  <section id="coming-back-section" hidden>
+    <div class="sec-head">
+      <h2>Coming back today</h2>
+      <span class="sub" id="coming-back-sub"></span>
+    </div>
+    <div class="orn">❦</div>
+    <div class="due-strip" id="home-due"></div>
   </section>
 
-  <section class="panel" id="currently-reading-panel" style="display:none;">
-    <div class="collapsible-header">
+  <section id="currently-reading-panel" style="display:none">
+    <div class="sec-head collapsible-header">
       <button class="collapsible-toggle" id="currently-reading-toggle" type="button" aria-expanded="false" aria-controls="currently-reading-body">
         <span class="collapsible-chevron">▸</span>
-        <h2><span class="card-label">In progress</span>Currently reading</h2>
+        <h2>Currently reading</h2>
       </button>
-      <label class="section-library-filter">
-        Library
-        <select id="currently-reading-lib-filter"></select>
-      </label>
+      <div class="section-library-filter">
+        <label for="currently-reading-lib-filter">Library</label>
+        <select id="currently-reading-lib-filter" class="pill"></select>
+      </div>
     </div>
+    <div class="orn">❦</div>
     <div class="collapsible-body" id="currently-reading-body" hidden>
       <div id="currently-reading-grid" class="grid"></div>
     </div>
   </section>
 
-  <section class="panel">
-    <div class="collapsible-header">
+  <section>
+    <div class="sec-head collapsible-header">
       <button class="collapsible-toggle" id="recently-added-toggle" type="button" aria-expanded="false" aria-controls="recently-added-body">
         <span class="collapsible-chevron">▸</span>
-        <h2><span class="card-label">Latest</span>Recently added</h2>
+        <h2>Recently added</h2>
       </button>
-      <label class="section-library-filter">
-        Library
-        <select id="recently-added-lib-filter"></select>
-      </label>
+      <div class="section-library-filter">
+        <label for="recently-added-lib-filter">Library</label>
+        <select id="recently-added-lib-filter" class="pill"></select>
+      </div>
     </div>
+    <div class="orn">❦</div>
     <div class="collapsible-body" id="recently-added-body" hidden>
       <div id="recently-added-empty" class="empty" style="display:none;">
-        No books yet — <a href="/libraries?intent=add">add your first one</a>.
+        Nothing added to this library yet — scan a barcode to start the collection.
       </div>
       <div id="recently-added-grid" class="grid"></div>
     </div>
@@ -291,6 +285,7 @@
 
 <!-- Prompt shown when a scanned book isn't in any of your libraries yet but
      does exist in the lookup APIs: offers to add it, and asks where. -->
+
 <div id="find-add-modal" class="modal-overlay">
   <div class="modal find-add-modal">
     <button class="modal-close" id="find-add-close" type="button" title="Close">✕</button>

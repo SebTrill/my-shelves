@@ -1616,7 +1616,17 @@ app.get('/api/genres', (req, res) => {
 // Library" pickers (Libraries page, Add a Book, Checkout) and the "Add new
 // library" flow.
 app.get('/api/libraries', (req, res) => {
-  res.json(listLibrariesWithCounts());
+  // Each library is drawn as a little bookcase in the gallery, so send a
+  // handful of its books along — just enough to raise spines from.
+  const libs = listLibrariesWithCounts().map((lib) => ({
+    ...lib,
+    spines: lib.slug
+      ? db
+          .prepare('SELECT id, isbn, title, page_count FROM books WHERE library = ? ORDER BY added_at DESC LIMIT 16')
+          .all(lib.slug)
+      : [],
+  }));
+  res.json(libs);
 });
 
 // Create a new library. The slug is derived from the name and guaranteed
@@ -1675,7 +1685,92 @@ app.get('/api/home-summary', (req, res) => {
           .all(readingLib)
   ).map(hydrateBook);
 
-  res.json({ totalBooks, currentlyReading, checkedOut, totalLibraries, recentlyAdded, currentlyReadingBooks });
+  // ---- What the new Home page needs on top of the tiles ----
+  // Each library is drawn as a little bookcase, so it needs enough of its
+  // books to draw spines from, plus its own counts. And the "coming back
+  // today" strip needs every open loan that is due today or already late.
+  const MINI_SPINES = 16;
+  const libraryRows = db.prepare('SELECT slug, name, icon FROM libraries ORDER BY sort_order, name').all();
+  const libraries = libraryRows.map((lib) => {
+    const counts = db
+      .prepare(
+        `SELECT COUNT(*) AS titles, COALESCE(SUM(COALESCE(copies, 1)), 0) AS copies
+           FROM books WHERE library = ?`
+      )
+      .get(lib.slug);
+    const shelves = db.prepare('SELECT COUNT(*) AS n FROM shelves WHERE library = ?').get(lib.slug).n;
+    const out = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM checkout_history h
+           JOIN books b ON b.id = h.book_id
+          WHERE h.returned_at IS NULL AND b.library = ?`
+      )
+      .get(lib.slug).n;
+    const overdue = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM checkout_history h
+           JOIN books b ON b.id = h.book_id
+          WHERE h.returned_at IS NULL AND b.library = ?
+            AND h.due_at IS NOT NULL AND date(h.due_at) < date('now','localtime')`
+      )
+      .get(lib.slug).n;
+    const spines = db
+      .prepare(
+        `SELECT id, isbn, title, page_count FROM books WHERE library = ? ORDER BY added_at DESC LIMIT ?`
+      )
+      .all(lib.slug, MINI_SPINES);
+    return {
+      slug: lib.slug,
+      name: lib.name,
+      icon: lib.icon,
+      titles: counts.titles,
+      copies: counts.copies,
+      shelves,
+      out,
+      overdue,
+      spines,
+    };
+  });
+
+  const openLoans = db
+    .prepare(
+      `SELECT h.id AS loan_id, h.borrower, h.checked_out_at, h.due_at, h.due_time, h.checkout_kind,
+              b.id AS book_id, b.title, b.authors, b.cover_url, b.library
+         FROM checkout_history h
+         JOIN books b ON b.id = h.book_id
+        WHERE h.returned_at IS NULL
+        ORDER BY (h.due_at IS NULL), h.due_at`
+    )
+    .all();
+  const today = new Date().toISOString().slice(0, 10);
+  const comingBack = openLoans
+    .map((loan) => {
+      const due = loan.due_at ? String(loan.due_at).slice(0, 10) : null;
+      const late = due ? due < today : false;
+      const daysLate = late ? Math.round((Date.parse(today) - Date.parse(due)) / 86400000) : 0;
+      return { ...loan, overdue: late, days_late: daysLate, due_today: due === today };
+    })
+    .filter((loan) => loan.overdue || loan.due_today);
+
+  const totals = {
+    titles: totalBooks,
+    copies: db.prepare('SELECT COALESCE(SUM(COALESCE(copies, 1)), 0) AS n FROM books').get().n,
+    out: db.prepare('SELECT COUNT(*) AS n FROM checkout_history WHERE returned_at IS NULL').get().n,
+    overdue: comingBack.filter((l) => l.overdue).length,
+    libraries: totalLibraries,
+  };
+
+  res.json({
+    totalBooks,
+    currentlyReading,
+    checkedOut,
+    totalLibraries,
+    recentlyAdded,
+    currentlyReadingBooks,
+    libraries,
+    comingBack,
+    totals,
+  });
 });
 
 // ---------- Reading Stats ----------

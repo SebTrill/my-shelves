@@ -31,17 +31,104 @@ function setBookView(view) {
   if (typeof window.__onBookViewChange === 'function') window.__onBookViewChange(next);
 }
 
+// ---------- Grouping a list of books into cases ----------
+// A case is a bookcase with a name over it. How the books are divided
+// between cases is the reader's choice, not the data's.
+function lexileNumberOf(book) {
+  const m = String(book.lexile || '').match(/(-?\d+)/);
+  return m ? Number(m[1]) : null;
+}
+
+function surnameOf(book) {
+  const a = String(book.authors || '').split(/[,;]/)[0].trim();
+  if (!a) return 'Unknown';
+  const parts = a.split(/\s+/);
+  return parts[parts.length - 1] || a;
+}
+
+function groupBooks(books, mode, shelves) {
+  if (!mode || mode === 'none') return [{ label: '', sub: '', books }];
+
+  if (mode === 'author') {
+    const sorted = books.slice().sort((a, b) => surnameOf(a).localeCompare(surnameOf(b)));
+    const by = new Map();
+    sorted.forEach((b) => {
+      const key = (surnameOf(b)[0] || '?').toUpperCase();
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(b);
+    });
+    return [...by.entries()].map(([label, list]) => ({ label, sub: '', books: list }));
+  }
+
+  if (mode === 'level') {
+    const bands = [
+      ['Up to 690L', (v) => v !== null && v < 700],
+      ['700L – 899L', (v) => v !== null && v >= 700 && v < 900],
+      ['900L and above', (v) => v !== null && v >= 900],
+      ['No reading level yet', (v) => v === null],
+    ];
+    return bands
+      .map(([label, test]) => ({ label, sub: '', books: books.filter((b) => test(lexileNumberOf(b))) }))
+      .filter((g) => g.books.length);
+  }
+
+  // by bookshelf — a book filed on two shelves stands on both
+  const groups = [];
+  const shelved = new Set();
+  (shelves || []).forEach((shelf) => {
+    const list = books.filter((b) => (b.shelves || []).some((s) => String(s.id) === String(shelf.id)));
+    list.forEach((b) => shelved.add(b.id));
+    if (list.length) groups.push({ label: shelf.name, sub: '', books: list });
+  });
+  const rest = books.filter((b) => !shelved.has(b.id));
+  if (rest.length) groups.push({ label: 'Not on a shelf', sub: '', books: rest });
+  return groups.length ? groups : [{ label: '', sub: '', books }];
+}
+
+function caseSubtitle(list) {
+  const levels = list.map(lexileNumberOf).filter((n) => n !== null);
+  const titles = `${list.length} title${list.length === 1 ? '' : 's'}`;
+  if (!levels.length) return titles;
+  return `${titles} · ${Math.min(...levels)}L – ${Math.max(...levels)}L`;
+}
+
 // Renders a list of books into a container in whichever view is current.
 // Callers pass the empty-state wording they want; everything else is shared.
 function renderBookList(container, books, options = {}) {
   if (!container) return;
   const list = books || [];
   const empty = options.emptyText || 'Nothing here yet.';
+
   if (bookView() === 'spines' && window.Bookcase) {
     container.classList.add('as-bookcase');
-    window.Bookcase.render(container, list, { emptyText: empty, removable: options.removable !== false });
+    if (!list.length) {
+      container.innerHTML = `<div class="empty">${escapeHtml(empty)}</div>`;
+      return;
+    }
+    const groups = groupBooks(list, options.groupBy, options.shelves);
+    if (groups.length === 1 && !groups[0].label) {
+      window.Bookcase.render(container, list, { emptyText: empty, removable: options.removable !== false });
+      return;
+    }
+    container.innerHTML = '';
+    groups.forEach((group, i) => {
+      const kase = document.createElement('div');
+      kase.className = 'case';
+      const h = document.createElement('h2');
+      h.className = 'case-label';
+      h.textContent = group.label;
+      const sub = document.createElement('div');
+      sub.className = 'case-sub';
+      sub.textContent = group.sub || caseSubtitle(group.books);
+      const host = document.createElement('div');
+      host.className = 'as-bookcase';
+      kase.append(h, sub, host);
+      container.appendChild(kase);
+      window.Bookcase.render(host, group.books, { emptyText: empty, removable: options.removable !== false });
+    });
     return;
   }
+
   container.classList.remove('as-bookcase');
   container.innerHTML = list.length
     ? list.map(bookCard).join('')

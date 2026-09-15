@@ -15,65 +15,54 @@
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+
 <header>
-  <div class="header-inner">
-    <div class="header-row">
-      <div class="header-title-block">
-        <p class="eyebrow">Est. Personal Collection</p>
-        <h1>🏛️ My Shelves</h1>
-      </div>
-      <div class="theme-picker" id="theme-picker">
-        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
-        <div class="theme-panel" id="theme-panel"></div>
-      </div>
-    </div>
+  <div class="title-block">
+    <h1 id="shelf-title">Bookshelf</h1>
+    <div class="meta"><span class="shelf-row-dot" id="shelf-dot"></span> <span id="shelf-count"></span></div>
   </div>
+  <nav class="page-nav">
+    <a href="/home" data-page="home">Home</a>
+    <a href="/libraries" class="active" data-page="libraries">Libraries</a>
+    <a href="/checkout" data-page="checkout">Check Out</a>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <div class="theme-panel" id="theme-panel"></div>
+    </div>
+  </nav>
 </header>
 
-<nav class="page-nav">
-  <div class="page-nav-inner">
-    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
-    <a href="/libraries" class="page-nav-link active" data-page="libraries">📚 Libraries</a>
-    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
-  </div>
-</nav>
-
-<nav class="hub-tabs" id="shelf-page-nav">
-  <a href="/libraries" class="hub-tab-btn" id="shelf-nav-library" type="button">📚 Library</a>
-  <a href="/libraries#stats" class="hub-tab-btn" id="shelf-nav-stats" type="button">📊 Reading Stats</a>
-</nav>
-
 <main>
-  <section class="panel">
-    <a href="#" id="back-to-library-link" class="back-link">← Back to Library</a>
+  <a href="#" id="back-to-library-link" class="back-link">← Back to the library</a>
 
-    <div id="shelf-not-found" class="empty" style="display:none; padding:40px 0;">
-      This bookshelf doesn't exist anymore. <a href="#" id="not-found-back-link">Back to your bookshelves</a>.
+  <div id="shelf-not-found" class="empty" style="display:none; padding:40px 0;">
+    This bookshelf doesn't exist anymore. <a href="#" id="not-found-back-link">Back to your bookshelves</a>.
+  </div>
+
+  <div id="shelf-content">
+    <div class="find">
+      <input id="search" type="search" placeholder="Find a title, author, or ISBN on this shelf…" />
+      <button class="pill" id="refine-btn" type="button">Refine</button>
+      <div class="segmented view-switch" id="view-switch"></div>
+      <button class="pill danger" id="delete-shelf-btn" type="button">Delete shelf</button>
+      <span class="tally" id="count"></span>
     </div>
 
-    <div id="shelf-content">
-      <div class="shelf-page-header">
-        <span class="shelf-row-dot" id="shelf-dot"></span>
-        <h2 id="shelf-title">Bookshelf</h2>
-        <span class="shelf-row-count" id="shelf-count"></span>
-        <button id="delete-shelf-btn" class="shelf-row-delete" type="button">Delete shelf</button>
+    <div class="refine" id="refine-panel" hidden>
+      <div class="refine-group">
+        <label for="tag-filter">Tag</label>
+        <select id="tag-filter" class="tag-filter-select"><option value="">All tags</option></select>
       </div>
-
-      <div class="library-toolbar shelf-toolbar">
-        <input id="search" type="search" placeholder="Search this shelf by title, author, ISBN, or genre…" />
-        <select id="tag-filter" class="tag-filter-select">
-          <option value="">All tags</option>
-        </select>
-        <select id="genre-filter" class="genre-filter-select">
-          <option value="">All genres</option>
-        </select>
-        <div class="segmented view-switch" id="view-switch"></div>
+      <div class="refine-group">
+        <label for="genre-filter">Genre</label>
+        <select id="genre-filter" class="genre-filter-select"><option value="">All genres</option></select>
       </div>
-
-      <div class="count" id="count"></div>
-      <div id="grid" class="grid"></div>
+      <span class="spacer"></span>
+      <button class="pill" id="refine-close" type="button">Close</button>
     </div>
-  </section>
+
+    <div id="grid" class="grid"></div>
+  </div>
 
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>

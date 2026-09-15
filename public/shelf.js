@@ -79,6 +79,20 @@ async function loadBooks(query = '') {
 
 initViewSwitch(document.getElementById('view-switch'), () => loadBooks(searchEl ? searchEl.value : ''));
 
+// Filters fold away behind the Refine pill, as everywhere else.
+const refineBtn = document.getElementById('refine-btn');
+const refinePanel = document.getElementById('refine-panel');
+if (refineBtn && refinePanel) {
+  refineBtn.addEventListener('click', () => {
+    refinePanel.hidden = !refinePanel.hidden;
+    refineBtn.classList.toggle('on', !refinePanel.hidden);
+  });
+  document.getElementById('refine-close').addEventListener('click', () => {
+    refinePanel.hidden = true;
+    refineBtn.classList.remove('on');
+  });
+}
+
 gridEl.addEventListener('click', async (e) => {
   const removeBtn = e.target.closest('.remove');
   if (removeBtn) {
@@ -121,10 +135,9 @@ deleteShelfBtn.addEventListener('click', async () => {
   const libInfo = librariesCache.find((l) => l.slug === LIBRARY);
   const label = libInfo ? libInfo.name : LIBRARY;
   const icon = libInfo ? libInfo.icon : '📚';
-  document.getElementById('shelf-nav-library').textContent = `${icon} ${label} Library`;
-  document.getElementById('shelf-nav-library').href = `/library/${encodeURIComponent(LIBRARY)}`;
-  document.getElementById('shelf-nav-stats').href = `/library/${encodeURIComponent(LIBRARY)}#stats`;
-  document.getElementById('back-to-library-link').href = `/library/${encodeURIComponent(LIBRARY)}#shelves`;
+  const backLink = document.getElementById('back-to-library-link');
+  backLink.textContent = `← Back to the ${label} library`;
+  backLink.href = `/library/${encodeURIComponent(LIBRARY)}#shelves`;
   document.getElementById('not-found-back-link').href = `/library/${encodeURIComponent(LIBRARY)}#shelves`;
   await loadShelf();
 })();
