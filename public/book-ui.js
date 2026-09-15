@@ -482,16 +482,33 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
       modalBookInfoSection.style.display = facts.length || (book.description || '').trim() ? '' : 'none';
     }
 
-    // Categories exactly as the lookup reported them — read-only reference
-    // data, unlike the editable Genre field below.
+    // Categories as the lookup reported them — read-only reference data,
+    // unlike the editable Genre field below. The server stores them already
+    // ranked best-first, so the ten shown are the ten most useful ones; some
+    // books carry dozens, which would otherwise bury the rest of the tab.
     if (modalCategoriesEl) {
       const categories = (book.categories || '')
         .split(',')
         .map((c) => c.trim())
         .filter(Boolean);
-      modalCategoriesEl.innerHTML = categories.length
-        ? categories.map((c) => `<span class="tag-chip static">${escapeHtml(c)}</span>`).join('')
-        : `<span class="empty-hint">No categories came back for this book.</span>`;
+
+      const CATEGORY_LIMIT = 10;
+      const shown = categories.slice(0, CATEGORY_LIMIT);
+      const hidden = categories.slice(CATEGORY_LIMIT);
+
+      const chips = (list) => list.map((c) => `<span class="tag-chip static">${escapeHtml(c)}</span>`).join('');
+
+      if (!categories.length) {
+        modalCategoriesEl.innerHTML = `<span class="empty-hint">No categories came back for this book.</span>`;
+      } else {
+        modalCategoriesEl.innerHTML =
+          chips(shown) +
+          // The toggle only exists when something is actually hidden behind it.
+          (hidden.length
+            ? `<button class="category-more-btn" type="button" aria-expanded="false">+${hidden.length} more</button>
+               <span class="category-overflow" hidden>${chips(hidden)}</span>`
+            : '');
+      }
       if (modalCategoriesSection) modalCategoriesSection.style.display = categories.length ? '' : 'none';
     }
 
@@ -1015,6 +1032,20 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
       modalGenreSaveBtn.disabled = false;
     }
   });
+
+  // Show/hide the categories beyond the first ten.
+  if (modalCategoriesEl) {
+    modalCategoriesEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.category-more-btn');
+      if (!btn) return;
+      const overflow = modalCategoriesEl.querySelector('.category-overflow');
+      if (!overflow) return;
+      const nowOpen = overflow.hidden;
+      overflow.hidden = !nowOpen;
+      btn.setAttribute('aria-expanded', String(nowOpen));
+      btn.textContent = nowOpen ? 'Show fewer' : `+${overflow.children.length} more`;
+    });
+  }
 
   // Reading level — both fields save together, and clearing them is a valid
   // edit (it wipes the stored values rather than being ignored).
