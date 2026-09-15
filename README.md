@@ -19,43 +19,38 @@ habits). The Library page has two tabs of its own — **All Books** and
 **Bookshelves** — and each bookshelf also has its own page for browsing
 just that shelf.
 
-## What's new in 3.0 — the shelf view
+## What's new in 3.1 — the reading room
 
-Books now stand on a shelf rather than lying in a grid. Every list of books
-in the app draws an antique bookcase: a panelled carcase with fluted
-pilasters, a stepped crown, a moulded plinth, and as many shelf levels as
-the books need. Hover a spine (or tab to it) and that volume pulls out of
-the case and turns to show its cover, with a bookmark carrying the title and
-author.
+3.1 replaces the interface outright. The old panels, banner and folder tabs are
+gone; every page is now built the way the shelf view is, in one design:
 
-A few things are worth knowing about how it behaves:
+- **One control line per page.** A single find field, with every filter — status,
+  tag, genre, grade, Lexile, sort and grouping — folded away behind a **Refine**
+  pill. Nothing is lost; it is simply not all shouting at once.
+- **Cases, not grids.** Books stand on shelves inside an antique bookcase:
+  panelled carcase, fluted pilasters, a stepped crown with a dentil course, a
+  moulded plinth. Hover a spine and that volume pulls out and turns to show its
+  cover, with a bookmark carrying the title and author.
+- **Group the shelves how you like.** One case, by bookshelf, by author A–Z, or
+  by reading level — each case labelled with its own title count and Lexile range.
+- **Home is a front door.** A hero that states the collection in a sentence,
+  three doors into the app, the "do I already have this one?" scanner, every
+  library drawn as its own little bookcase, and everything coming back today.
+- **Circulation reads as a ledger.** Overdue in its own boxed section, one slip
+  per open loan, and the available books as a shelf you lend from.
+- **Adding is a bench.** Three stations — scan, camera, by hand — with the batch
+  staging table beneath.
+- **Light by default**, and all six themes re-cut for the new look. The bookcase
+  takes its timber and brass from whichever theme is picked.
 
-- **Nothing about a book's appearance is random.** Its spine thickness comes
-  from its page count, and its height and binding cloth from a hash of its
-  ISBN — so the same book looks the same on every device and after every
-  reload, and a thick book looks thick.
-- **The shelf fills itself.** Books are packed onto a board until the board
-  runs out of width, then another shelf is hung beneath it inside the same
-  case. Resize the window and the shelves re-flow.
-- **The shelf makes room.** When a book opens, the books after it slide
-  aside so the cover never lies on top of them.
-- **It waits for you.** A book opens only once the pointer has settled on
-  it, so sweeping along a shelf doesn't set the whole row going.
+Everything from 2.x is still here: multiple copies, temporary checkouts, Lexile
+and grade levels, categories and synopses, bulk shelving, Excel export, reading
+stats and Wrapped. A **Spines / Cards** switch keeps the old cover grid available
+wherever books are listed.
 
-Everything from earlier versions is still here — multiple copies, temporary
-checkouts, Lexile and grade levels, categories and synopses, bulk shelving,
-Excel export, reading stats. Two switches are new:
-
-- **Spines / Cards** in the toolbar, next to the search box. Cards is the
-  grid from 2.x, unchanged; the choice is remembered and applies to every
-  list on every page.
-- The **Theme** button now opens onto a light default. All six themes were
-  re-cut for the new look; the bookcase takes its wood and brass from
-  whichever one is picked.
-
-On the Check Out page the shelf is the browsing surface and the lending slip
-opens beneath it when you pick a book, so who-has-what stays a readable list
-of loans rather than a wall of covers.
+New in the backend to support the new Home page: `/api/home-summary` now also
+returns per-library counts and spines, every loan due today or overdue, and
+collection totals; `/api/libraries` returns a handful of spines per library.
 
 ## 1. Requirements
 

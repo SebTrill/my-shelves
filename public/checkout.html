@@ -15,91 +15,77 @@
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+
 <header>
-  <div class="header-inner">
-    <div class="header-row">
-      <div class="header-title-block">
-        <p class="eyebrow">Est. Personal Collection</p>
-        <h1>🏛️ My Shelves</h1>
-      </div>
-      <div class="theme-picker" id="theme-picker">
-        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
-        <div class="theme-panel" id="theme-panel"></div>
-      </div>
+  <div class="title-block">
+    <h1>Circulation</h1>
+    <div class="meta" id="checkout-meta">Who has what, and when it is due back</div>
+  </div>
+  <nav class="page-nav">
+    <a href="/home" data-page="home">Home</a>
+    <a href="/libraries" data-page="libraries">Libraries</a>
+    <a href="/checkout" class="active" data-page="checkout">Check Out</a>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <div class="theme-panel" id="theme-panel"></div>
     </div>
-  </div>
+  </nav>
 </header>
-
-<nav class="page-nav">
-  <div class="page-nav-inner">
-    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
-    <a href="/libraries" class="page-nav-link" data-page="libraries">📚 Libraries</a>
-    <a href="/checkout" class="page-nav-link active" data-page="checkout">🔖 Check Out</a>
-  </div>
-</nav>
-
 <main>
-  <!-- Library chooser: shown first whenever no specific library has been
-       picked yet (no ?lib= in the URL, or one that no longer exists), so the
-       page never has to fall back on guessing a default library that may not
-       exist. Skipped automatically when there's only one library to choose. -->
-  <section class="panel" id="checkout-library-picker" hidden>
-    <h2><span class="card-label">Circulation</span>Which library?</h2>
-    <p class="hint">Pick the library you're checking books out of — scanning and lending are always scoped to one library.</p>
-    <div class="library-gallery" id="checkout-library-gallery"></div>
+  <section id="checkout-library-picker" hidden>
+    <div class="sec-head" style="margin-top:0">
+      <h2>Which library?</h2>
+      <span class="sub">lending is always scoped to one library</span>
+    </div>
+    <div class="orn">❦</div>
+    <div class="cases library-gallery" id="checkout-library-gallery"></div>
   </section>
 
-  <section class="panel" id="checkout-main" hidden>
+  <section id="checkout-main" hidden>
     <div class="library-select-row" id="library-select-row"></div>
 
-    <nav class="hub-tabs" id="checkout-hub-tabs">
-      <button class="hub-tab-btn active" data-subtab="checkout" id="checkout-tab-checkout" type="button">🔖 Check Out</button>
-      <button class="hub-tab-btn" data-subtab="stats" id="checkout-tab-stats" type="button">📊 Reading Stats</button>
+    <nav class="hub-tabs page-nav" id="checkout-hub-tabs">
+      <a class="hub-tab-btn active" data-subtab="checkout" id="checkout-tab-checkout" role="button" tabindex="0">Check Out</a>
+      <a class="hub-tab-btn" data-subtab="stats" id="checkout-tab-stats" role="button" tabindex="0">Borrower Stats</a>
     </nav>
 
-    <!-- ================= CHECK OUT sub-tab ================= -->
     <div class="hub-tab-panel active" id="checkout-panel-checkout" data-subtab="checkout">
-      <h2><span class="card-label">Circulation</span>Check out</h2>
-      <p class="hint">Lending a book to someone? Check it out here to keep track of who has it.</p>
 
-      <div class="scan-row">
+      <div class="find">
         <input
           id="hardware-input"
-          type="text"
+          type="search"
           inputmode="numeric"
-          placeholder="Click here, then scan with a USB/Bluetooth scanner (or type an ISBN and press Enter)"
+          placeholder="Scan a barcode, or type an ISBN to lend…"
           autocomplete="off"
         />
-        <button id="camera-toggle" class="primary" type="button">📷 Scan with camera</button>
+        <button id="camera-toggle" class="pill" type="button">📷 Camera</button>
+        <span class="tally" id="checkout-tally"></span>
       </div>
-      <p class="hint">
-        Scanning looks the book up in the library selected above and opens it — since the library's already
-        chosen, there's no mix-up between libraries.
-      </p>
 
       <div id="camera-wrap">
         <div id="reader"></div>
-        <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
+        <p class="hint">Point the camera at the barcode on the back of the book — the one starting 978 or 979.</p>
       </div>
 
       <div id="checkout-status"></div>
 
-      <!-- Overdue books get their own section, above everything else, so a
-           book that's past its return time is impossible to miss. -->
       <section class="overdue-section" id="overdue-section" hidden>
         <div class="overdue-header">
-          <h3 class="subsection overdue-heading">⚠️ Overdue</h3>
+          <h3 class="overdue-heading">Overdue</h3>
           <span class="overdue-count" id="overdue-count"></span>
         </div>
         <div id="overdue-list" class="checkout-list"></div>
       </section>
 
-      <h3 class="subsection">Checked out</h3>
+      <div class="sec-head"><h2>Out on loan</h2><span class="sub">one slip per copy in someone's hands</span></div>
+      <div class="orn">❦</div>
       <div id="checked-out-list" class="checkout-list"></div>
 
-      <h3 class="subsection">Available to check out</h3>
+      <div class="sec-head"><h2>On the shelf</h2><span class="sub">pick a book to lend it</span></div>
+      <div class="orn">❦</div>
       <div class="checkout-search-row">
-        <input id="checkout-search" type="search" placeholder="Search your library…" class="checkout-search" />
+        <input id="checkout-search" type="search" placeholder="Search this library…" class="checkout-search" />
         <div class="segmented view-switch" id="view-switch"></div>
       </div>
       <div id="available-list" class="checkout-list"></div>
@@ -112,7 +98,7 @@
       <div class="stats-daterange">
         <label>From <input type="date" id="checkout-stats-from" /></label>
         <label>To <input type="date" id="checkout-stats-to" /></label>
-        <button id="checkout-stats-clear-range" class="ghost-btn" type="button">Clear range</button>
+        <button id="checkout-stats-clear-range" class="pill" type="button">Clear range</button>
         <span class="stats-range-hint">Applies to every chart below (ratings are all-time).</span>
       </div>
 
@@ -186,8 +172,8 @@
       </div>
       <div class="cover-edit-actions">
         <button id="modal-cover-save" class="primary" type="button">Save cover</button>
-        <button id="modal-cover-remove" class="ghost-btn" type="button">Remove cover</button>
-        <button id="modal-cover-cancel" class="ghost-btn" type="button">Cancel</button>
+        <button id="modal-cover-remove" class="pill" type="button">Remove cover</button>
+        <button id="modal-cover-cancel" class="pill" type="button">Cancel</button>
       </div>
     </div>
 

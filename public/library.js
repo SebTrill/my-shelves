@@ -146,16 +146,40 @@ async function loadBooks(query = '') {
 
   renderGradeFilterOptions(books);
   countEl.textContent = `${books.length} book${books.length === 1 ? '' : 's'}`;
-  gridEl.innerHTML = books.length
-    ? books.map(bookCard).join('')
-    : `<div class="empty">No books match these filters yet.</div>`;
+  renderBookList(gridEl, books, {
+    emptyText: 'No books match these filters yet.',
+    groupBy: groupSelect ? groupSelect.value : 'none',
+    shelves: shelvesCache,
+  });
 }
+
+// Every filter lives behind the Refine pill, so the page keeps one control
+// line no matter how many ways there are to narrow the shelf.
+const refineBtn = document.getElementById('refine-btn');
+const refinePanel = document.getElementById('refine-panel');
+const refineClose = document.getElementById('refine-close');
+const groupSelect = document.getElementById('group-select');
+
+function toggleRefine(open) {
+  const next = open === undefined ? refinePanel.hidden : open;
+  refinePanel.hidden = !next;
+  refineBtn.classList.toggle('on', next);
+}
+refineBtn.addEventListener('click', () => toggleRefine());
+refineClose.addEventListener('click', () => toggleRefine(false));
+groupSelect.addEventListener('change', () => loadBooks(searchEl ? searchEl.value : ''));
+
+// The Spines / Cards switch. Changing it redraws every list on the page.
+initViewSwitch(document.getElementById('view-switch'), () => {
+  loadBooks(searchEl ? searchEl.value : '');
+  renderShelvesOverview();
+});
 
 gridEl.addEventListener('click', async (e) => {
   // In Select mode the whole card is a target for ticking, so nothing else
   // on it should fire.
   if (selectMode) {
-    const card = e.target.closest('.card');
+    const card = e.target.closest('.card, .book-spine');
     if (!card) return;
     const box = card.querySelector('.card-select-box');
     if (box && e.target !== box) box.checked = !box.checked;
@@ -169,7 +193,7 @@ gridEl.addEventListener('click', async (e) => {
     return;
   }
 
-  const card = e.target.closest('.card');
+  const card = e.target.closest('.card, .book-spine');
   if (card) {
     const book = bookById(card.dataset.id);
     if (book) bookModal.open(book);
@@ -463,6 +487,7 @@ newShelfForm.addEventListener('submit', async (e) => {
 
 // ---------- Bookshelves tab ----------
 const SHELF_ROW_LIMIT = 10;
+let pendingShelfRows = [];
 
 async function renderShelvesOverview() {
   if (CURRENT_LIBRARY === 'all') {
@@ -476,6 +501,7 @@ async function renderShelvesOverview() {
     return;
   }
 
+  pendingShelfRows = [];
   const rowsHtml = await Promise.all(
     shelvesCache.map(async (shelf, i) => {
       const res = await fetch(buildBooksUrl('/api/books', { shelfId: shelf.id, library: CURRENT_LIBRARY }));
@@ -483,9 +509,12 @@ async function renderShelvesOverview() {
       books.forEach((b) => (shelfRowBooksById[b.id] = b));
 
       const shown = books.slice(0, SHELF_ROW_LIMIT);
+      const spines = bookView() === 'spines';
       const booksHtml = shown.length
-        ? shown.map(shelfRowBookCard).join('')
+        ? (spines ? '' : shown.map(shelfRowBookCard).join(''))
         : `<div class="shelf-row-empty">No books on this shelf yet.</div>`;
+      const shelfBooksFor = spines && shown.length ? shown : null;
+      if (shelfBooksFor) pendingShelfRows.push({ id: shelf.id, books: shelfBooksFor });
 
       return `
         <div class="shelf-row">
@@ -496,13 +525,21 @@ async function renderShelvesOverview() {
             <a class="shelf-row-view-all" href="/shelf/${shelf.id}?lib=${encodeURIComponent(CURRENT_LIBRARY)}">View all →</a>
             <button class="shelf-row-delete" data-delete-shelf="${shelf.id}" type="button" title="Delete shelf">Delete</button>
           </div>
-          <div class="shelf-row-books">${booksHtml}</div>
+          <div class="shelf-row-books" data-shelf-row="${shelf.id}">${booksHtml}</div>
         </div>
       `;
     })
   );
 
   shelvesOverviewEl.innerHTML = rowsHtml.join('');
+
+  // The spine view has to be drawn into live nodes, so it happens after the
+  // rows are in the document rather than as part of the HTML string above.
+  pendingShelfRows.forEach(({ id, books }) => {
+    const host = shelvesOverviewEl.querySelector(`[data-shelf-row="${id}"]`);
+    if (host) renderBookList(host, books, { emptyText: 'No books on this shelf yet.' });
+  });
+  pendingShelfRows = [];
 }
 
 shelvesOverviewEl.addEventListener('click', async (e) => {
@@ -514,7 +551,7 @@ shelvesOverviewEl.addEventListener('click', async (e) => {
     return;
   }
 
-  const bookEl = e.target.closest('.shelf-row-book');
+  const bookEl = e.target.closest('.shelf-row-book, .book-spine');
   if (bookEl) {
     const book = shelfRowBooksById[bookEl.dataset.id];
     if (book) bookModal.open(book);

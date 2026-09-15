@@ -15,39 +15,30 @@
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+
 <header>
-  <div class="header-inner">
-    <div class="header-row">
-      <div class="header-title-block">
-        <p class="eyebrow">Est. Personal Collection</p>
-        <h1>🏛️ My Shelves</h1>
-      </div>
-      <div class="theme-picker" id="theme-picker">
-        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
-        <div class="theme-panel" id="theme-panel"></div>
-      </div>
+  <div class="title-block">
+    <h1 id="lib-title">Your library</h1>
+    <div class="meta" id="lib-eyebrow">Catalog</div>
+  </div>
+  <nav class="page-nav">
+    <a href="/home" data-page="home">Home</a>
+    <a href="/libraries" class="active" data-page="libraries">Libraries</a>
+    <a href="/checkout" data-page="checkout">Check Out</a>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <div class="theme-panel" id="theme-panel"></div>
     </div>
-  </div>
+  </nav>
 </header>
-
-<nav class="page-nav">
-  <div class="page-nav-inner">
-    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
-    <a href="/libraries" class="page-nav-link active" data-page="libraries">📚 Libraries</a>
-    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
-  </div>
-</nav>
-
 <main>
-  <section class="panel">
     <a href="/libraries" class="back-link">← All libraries</a>
-    <h2><span class="card-label" id="lib-eyebrow">Catalog</span><span id="lib-title">Your library</span></h2>
 
-    <nav class="hub-tabs" id="lib-tabs">
-      <button class="hub-tab-btn active" data-tab="books" type="button">📚 All Books</button>
-      <button class="hub-tab-btn" data-tab="shelves" type="button">🗄️ Bookshelves</button>
-      <button class="hub-tab-btn" data-tab="add" type="button">📖 Add a Book</button>
-      <button class="hub-tab-btn" data-tab="stats" type="button">📊 Reading Stats</button>
+    <nav class="hub-tabs page-nav" id="lib-tabs">
+      <a class="hub-tab-btn active" data-tab="books" role="button" tabindex="0">All Books</a>
+      <a class="hub-tab-btn" data-tab="shelves" role="button" tabindex="0">Bookshelves</a>
+      <a class="hub-tab-btn" data-tab="add" role="button" tabindex="0">Add a Book</a>
+      <a class="hub-tab-btn" data-tab="stats" role="button" tabindex="0">Reading Stats</a>
     </nav>
 
     <!-- ================= ALL BOOKS ================= -->
@@ -63,56 +54,77 @@
         </div>
       </div>
 
-      <div class="library-toolbar">
-        <input id="search" type="search" placeholder="Search title, author, ISBN, or genre…" />
+      <div class="find">
+        <input id="search" type="search" placeholder="Find a title, author, or ISBN…" />
+        <button class="pill" id="refine-btn" type="button">Refine</button>
+        <button class="pill" id="select-mode-btn" type="button">Select</button>
         <div class="segmented view-switch" id="view-switch"></div>
-        <div class="segmented" id="status-filter">
-          <button class="seg-btn active" data-status="" type="button">All</button>
-          <button class="seg-btn" data-status="unread" type="button">Unread</button>
-          <button class="seg-btn" data-status="reading" type="button">Reading</button>
-          <button class="seg-btn" data-status="read" type="button">Read</button>
-        </div>
-        <select id="tag-filter" class="tag-filter-select">
-          <option value="">All tags</option>
-        </select>
-        <select id="genre-filter" class="genre-filter-select">
-          <option value="">All genres</option>
-        </select>
-        <select id="grade-filter" class="toolbar-select">
-          <option value="">All grade levels</option>
-        </select>
-        <div class="lexile-range" title="Filter by Lexile measure">
-          <span class="lexile-range-label">Lexile</span>
-          <input id="lexile-min" type="number" min="0" step="10" placeholder="min" class="lexile-input" />
-          <span class="lexile-range-dash">-</span>
-          <input id="lexile-max" type="number" min="0" step="10" placeholder="max" class="lexile-input" />
-        </div>
-        <select id="sort-select" class="toolbar-select" title="Sort the list">
-          <option value="added_desc">Newest first</option>
-          <option value="added_asc">Oldest first</option>
-          <option value="title_asc">Title A-Z</option>
-          <option value="title_desc">Title Z-A</option>
-          <option value="author_asc">Author A-Z</option>
-          <option value="author_desc">Author Z-A</option>
-        </select>
+        <button class="pill" id="export-xlsx-btn" type="button" title="Download this library as an Excel spreadsheet">Export</button>
+        <span class="tally" id="count"></span>
       </div>
 
-      <div class="library-count-row">
-        <div class="count" id="count"></div>
-        <button id="select-mode-btn" class="ghost-btn export-btn" type="button">☑ Select</button>
-        <button id="export-xlsx-btn" class="ghost-btn export-btn" type="button" title="Download this library as an Excel spreadsheet">
-          ⬇ Export to Excel
-        </button>
+      <!-- every filter lives here, folded away until it is wanted -->
+      <div class="refine" id="refine-panel" hidden>
+        <div class="refine-group">
+          <label>Status</label>
+          <div class="segmented" id="status-filter">
+            <button class="seg-btn active" data-status="" type="button">All</button>
+            <button class="seg-btn" data-status="unread" type="button">Unread</button>
+            <button class="seg-btn" data-status="reading" type="button">Reading</button>
+            <button class="seg-btn" data-status="read" type="button">Read</button>
+          </div>
+        </div>
+        <div class="refine-group">
+          <label for="tag-filter">Tag</label>
+          <select id="tag-filter" class="tag-filter-select"><option value="">All tags</option></select>
+        </div>
+        <div class="refine-group">
+          <label for="genre-filter">Genre</label>
+          <select id="genre-filter" class="genre-filter-select"><option value="">All genres</option></select>
+        </div>
+        <div class="refine-group">
+          <label for="grade-filter">Grade</label>
+          <select id="grade-filter" class="toolbar-select"><option value="">Any</option></select>
+        </div>
+        <div class="refine-group lexile-range" title="Filter by Lexile measure">
+          <span class="lexile-range-label">Lexile</span>
+          <input id="lexile-min" type="number" min="0" step="10" placeholder="min" class="lexile-input" />
+          <span class="lexile-range-dash">–</span>
+          <input id="lexile-max" type="number" min="0" step="10" placeholder="max" class="lexile-input" />
+        </div>
+        <div class="refine-group">
+          <label for="sort-select">Sort</label>
+          <select id="sort-select" class="toolbar-select" title="Sort the list">
+            <option value="added_desc">Newest first</option>
+            <option value="added_asc">Oldest first</option>
+            <option value="title_asc">Title A–Z</option>
+            <option value="title_desc">Title Z–A</option>
+            <option value="author_asc">Author A–Z</option>
+            <option value="author_desc">Author Z–A</option>
+          </select>
+        </div>
+        <div class="refine-group">
+          <label for="group-select">Group</label>
+          <select id="group-select" class="toolbar-select" title="How the shelves are grouped">
+            <option value="none">One case</option>
+            <option value="shelf">By bookshelf</option>
+            <option value="author">By author A–Z</option>
+            <option value="level">By reading level</option>
+          </select>
+        </div>
+        <span class="spacer"></span>
+        <button class="pill" id="refine-close" type="button">Close</button>
       </div>
+
       <!-- Appears while Select mode is on: acts on whatever is ticked. -->
       <div class="select-bar" id="select-bar" hidden>
         <span class="select-bar-count" id="select-bar-count">0 selected</span>
         <select id="select-shelf" class="toolbar-select">
           <option value="">Choose a bookshelf…</option>
         </select>
-        <button class="primary" id="select-add-shelf" type="button">Add to shelf</button>
-        <button class="ghost-btn" id="select-all" type="button">Select all</button>
-        <button class="ghost-btn" id="select-cancel" type="button">Done</button>
+        <button class="pill solid" id="select-add-shelf" type="button">Add to shelf</button>
+        <button class="pill" id="select-all" type="button">Select all</button>
+        <button class="pill" id="select-cancel" type="button">Done</button>
         <span class="select-bar-status" id="select-bar-status"></span>
       </div>
 
@@ -121,57 +133,66 @@
 
     <!-- ================= BOOKSHELVES ================= -->
     <div class="hub-tab-panel" id="panel-shelves" data-tab="shelves">
-      <p class="hint">Your bookshelves, each with the books you've filed onto it. Click a book to edit it, or "View all" to see the whole shelf.</p>
+      <div class="sec-head" style="margin-top:0">
+        <h2>Your bookshelves</h2>
+        <span class="sub">each one its own case</span>
+      </div>
+      <div class="orn">❦</div>
       <div id="shelves-overview"></div>
-      <button id="add-shelf-btn-2" class="shelf-create-card" type="button">+ Create a new shelf</button>
+      <button id="add-shelf-btn-2" class="pill shelf-create-card" type="button" style="width:100%;justify-content:center;margin-top:20px">+ Create a new shelf</button>
     </div>
 
     <!-- ================= ADD A BOOK ================= -->
     <div class="hub-tab-panel" id="panel-add" data-tab="add">
-      <p class="hint" id="add-context-hint">Adding to this library — scan a barcode or add one by hand below.</p>
-
-      <div class="scan-card" id="scan-card">
-        <div class="scan-card-header">
-          <span class="scan-card-icon" aria-hidden="true">📷</span>
-          <div>
-            <div class="scan-card-title">Scan a barcode</div>
-            <div class="scan-card-subtitle">USB/Bluetooth scanner or your device's camera</div>
-          </div>
-        </div>
-
-        <div class="scan-mode-row">
-          <span class="scan-mode-label">Add books</span>
-          <div class="segmented" id="scan-mode">
-            <button class="seg-btn active" data-mode="single" type="button">One at a time</button>
-            <button class="seg-btn" data-mode="batch" type="button">In a batch</button>
-          </div>
-          <span class="scan-mode-hint" id="scan-mode-hint">
-            Each scan is looked up and added to your library right away.
-          </span>
-        </div>
-
-        <div class="scan-row">
-          <input
-            id="hardware-input"
-            type="text"
-            inputmode="numeric"
-            placeholder="Click here, then scan with a USB/Bluetooth scanner (or type an ISBN and press Enter)"
-            autocomplete="off"
-          />
-          <button id="camera-toggle" class="primary" type="button">📷 Scan with camera</button>
-        </div>
-        <p class="hint">
-          A handheld barcode scanner acts like a keyboard — keep the box above focused and it will
-          "type" the ISBN and press Enter for you automatically.
-        </p>
-
-        <div id="camera-wrap">
-          <div id="reader"></div>
-          <p class="hint">Point the camera at the barcode on the back of the book (the one starting with 978 or 979).</p>
-        </div>
-
-        <div id="add-status"></div>
+      <div class="sec-head" style="margin-top:0">
+        <h2>How are you adding it?</h2>
+        <span class="sub" id="add-context-hint">one at a time, or a whole stack</span>
       </div>
+      <div class="orn">❦</div>
+
+      <div class="bench" id="scan-card">
+        <div class="station hot">
+          <div class="glyph">▐▌▐│▌▐│▌</div>
+          <h3>Scan a barcode</h3>
+          <p>A handheld scanner types the ISBN for you — keep the box below focused and pull the trigger.</p>
+          <div class="live" id="scan-mode-hint">Each scan is looked up and added right away</div>
+          <div class="scan-row" style="margin-top:14px">
+            <input
+              id="hardware-input"
+              type="text"
+              inputmode="numeric"
+              placeholder="Click here, then scan (or type an ISBN and press Enter)"
+              autocomplete="off"
+            />
+          </div>
+          <div class="scan-mode-row" style="justify-content:center;margin-top:14px">
+            <span class="scan-mode-label">Add books</span>
+            <div class="segmented" id="scan-mode">
+              <button class="seg-btn active" data-mode="single" type="button">One at a time</button>
+              <button class="seg-btn" data-mode="batch" type="button">In a batch</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="station">
+          <div class="glyph">📷</div>
+          <h3>Use the camera</h3>
+          <p>Point your device's camera at the barcode on the back of the book — the one starting 978 or 979.</p>
+          <button id="camera-toggle" class="pill" type="button">Open the camera</button>
+          <div id="camera-wrap">
+            <div id="reader"></div>
+          </div>
+        </div>
+
+        <div class="station">
+          <div class="glyph">✎</div>
+          <h3>Enter it by hand</h3>
+          <p>For older books with no barcode at all, or anything the lookup can't find.</p>
+          <button class="pill" type="button" onclick="document.querySelector('details.manual').open=true;document.querySelector('details.manual').scrollIntoView({behavior:'smooth'})">Start a blank record</button>
+        </div>
+      </div>
+
+      <div id="add-status"></div>
 
       <!-- Applies to everything added from this tab - a single scan, a whole
            batch, or the manual form below. Both default to "off": no shelf and
@@ -212,7 +233,7 @@
             <h3 class="batch-panel-title">Books to be added</h3>
             <p class="batch-panel-subtitle" id="batch-panel-subtitle">Nothing staged yet</p>
           </div>
-          <button class="ghost-btn" id="batch-clear" type="button">Clear all</button>
+          <button class="pill" id="batch-clear" type="button">Clear all</button>
         </div>
 
         <div class="batch-list" id="batch-list"></div>
@@ -242,10 +263,15 @@
 
     <!-- ================= READING STATS ================= -->
     <div class="hub-tab-panel" id="panel-stats" data-tab="stats">
+      <div class="sec-head" style="margin-top:0">
+        <h2>Reading stats</h2>
+        <span class="sub">what this library has actually been read</span>
+      </div>
+      <div class="orn">❦</div>
       <div class="stats-daterange">
         <label>From <input type="date" id="stats-from" /></label>
         <label>To <input type="date" id="stats-to" /></label>
-        <button id="stats-clear-range" class="ghost-btn" type="button">Clear range</button>
+        <button id="stats-clear-range" class="pill" type="button">Clear range</button>
         <span class="stats-range-hint">Applies to every chart below (ratings are all-time — a rating has no date of its own).</span>
       </div>
 
@@ -344,7 +370,6 @@
         </div>
       </section>
     </div>
-  </section>
 
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>
@@ -382,8 +407,8 @@
       </div>
       <div class="cover-edit-actions">
         <button id="modal-cover-save" class="primary" type="button">Save cover</button>
-        <button id="modal-cover-remove" class="ghost-btn" type="button">Remove cover</button>
-        <button id="modal-cover-cancel" class="ghost-btn" type="button">Cancel</button>
+        <button id="modal-cover-remove" class="pill" type="button">Remove cover</button>
+        <button id="modal-cover-cancel" class="pill" type="button">Cancel</button>
       </div>
     </div>
 

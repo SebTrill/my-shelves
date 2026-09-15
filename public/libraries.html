@@ -16,40 +16,33 @@
 </head>
 <body>
 <header>
-  <div class="header-inner">
-    <div class="header-row">
-      <div class="header-title-block">
-        <p class="eyebrow">Est. Personal Collection</p>
-        <h1>🏛️ My Shelves</h1>
-      </div>
-      <div class="theme-picker" id="theme-picker">
-        <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">🎨 Theme</button>
-        <div class="theme-panel" id="theme-panel"></div>
-      </div>
-    </div>
+  <div class="title-block">
+    <h1>My Shelves</h1>
+    <div class="meta" id="libraries-meta">Every collection you keep</div>
   </div>
+  <nav class="page-nav">
+    <a href="/home" data-page="home">Home</a>
+    <a href="/libraries" class="active" data-page="libraries">Libraries</a>
+    <a href="/checkout" data-page="checkout">Check Out</a>
+    <div class="theme-picker" id="theme-picker">
+      <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-haspopup="true" aria-expanded="false">Theme</button>
+      <div class="theme-panel" id="theme-panel"></div>
+    </div>
+  </nav>
 </header>
 
-<nav class="page-nav">
-  <div class="page-nav-inner">
-    <a href="/home" class="page-nav-link" data-page="home">🏠 Home</a>
-    <a href="/libraries" class="page-nav-link active" data-page="libraries">📚 Libraries</a>
-    <a href="/checkout" class="page-nav-link" data-page="checkout">🔖 Check Out</a>
-  </div>
-</nav>
-
 <main>
-  <section class="panel">
-    <h2><span class="card-label">Catalog</span><span id="library-picker-title">Your libraries</span></h2>
-    <p class="hint" id="library-picker-hint">Pick a library to see its books, shelves, and reading stats — or start a new one.</p>
-
-    <div class="library-gallery" id="library-gallery"></div>
-  </section>
-
+  <div class="sec-head" style="margin-top:0">
+    <h2 id="library-picker-title">Your libraries</h2>
+    <span class="sub" id="library-picker-hint">pick one to open, or start another</span>
+  </div>
+  <div class="orn">❦</div>
+  <div class="cases library-gallery" id="library-gallery"></div>
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>
 
 <script src="/common.js"></script>
+<script src="/bookcase.js"></script>
 <script src="/libraries.js"></script>
 </body>
 </html>

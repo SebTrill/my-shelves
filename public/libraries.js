@@ -25,12 +25,30 @@ if (ADD_INTENT) {
   if (hintEl) hintEl.textContent = 'Choose which library to add this book to (or start a new one).';
 }
 
+// A library is drawn as the little bookcase it is: one thin spine per book,
+// sized and coloured exactly as the real shelf would draw it.
+function miniSpines(lib) {
+  const books = lib.spines || [];
+  if (!books.length) return '';
+  return books
+    .map((b) => {
+      const g = window.Bookcase
+        ? window.Bookcase.miniSpine(b)
+        : { w: 8, h: 60, color: 'var(--wood)' };
+      return `<i style="width:${g.w}px;height:${g.h}px;background:${g.color}"></i>`;
+    })
+    .join('');
+}
+
 function libraryCard(lib) {
   return `
-    <a class="library-gallery-card" href="/library/${encodeURIComponent(lib.slug)}${LIBRARY_HASH}">
-      <span class="library-gallery-icon">${lib.icon}</span>
-      <span class="library-gallery-name">${escapeHtml(lib.name)}</span>
-      <span class="library-gallery-count">${lib.book_count} book${lib.book_count === 1 ? '' : 's'}</span>
+    <a class="lib library-gallery-card" href="/library/${encodeURIComponent(lib.slug)}${LIBRARY_HASH}">
+      <div class="lh">
+        <h3>${lib.icon} ${escapeHtml(lib.name)}</h3>
+        <span class="n">${lib.book_count} book${lib.book_count === 1 ? '' : 's'}</span>
+      </div>
+      <div class="mini-row">${miniSpines(lib)}</div>
+      <div class="mini-board"></div>
     </a>
   `;
 }
