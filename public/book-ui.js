@@ -38,13 +38,29 @@ function bookCard(book) {
           .join('')}${extra > 0 ? `<span class="tag-chip more">+${extra}</span>` : ''}</div>`
       : '';
 
+  // Copy line: only shown for titles you own more than one of, where the
+  // in-library / checked-out split is information rather than noise.
+  const copies = Number(book.copies) || 1;
+  const out = Number(book.checked_out_count) || 0;
+  const inLibrary = book.available_count == null ? copies - out : Number(book.available_count);
+  const copiesRow =
+    copies > 1
+      ? `<div class="copies-row">
+           <span class="copies-total">${copies} copies</span>
+           <span class="copies-split">${inLibrary} in · ${out} out</span>
+         </div>`
+      : '';
+
   return `
     <div class="card" data-id="${book.id}">
       <button class="remove" title="Remove from library" data-id="${book.id}">✕</button>
+      <span class="card-select" title="Select this book"><input type="checkbox" class="card-select-box" data-select="${book.id}" /></span>
       ${cover}
       <div class="info">
         <div class="title">${escapeHtml(book.title || 'Untitled')}</div>
         <div class="authors">${escapeHtml(book.authors || '')}</div>
+        <div class="card-isbn">${escapeHtml(book.isbn && !String(book.isbn).startsWith('manual-') ? book.isbn : '')}</div>
+        ${copiesRow}
         ${ratingRow}
         ${tagsRow}
       </div>
@@ -227,6 +243,11 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
   const modalNotesEl = document.getElementById('modal-notes');
   const modalNotesSaveBtn = document.getElementById('modal-notes-save');
 
+  const modalIsbnEl = document.getElementById('modal-isbn');
+  const modalCopiesEl = document.getElementById('modal-copies');
+  const modalSynopsisEditEl = document.getElementById('modal-synopsis-edit');
+  const modalSynopsisInput = document.getElementById('modal-synopsis-input');
+  const modalSynopsisSave = document.getElementById('modal-synopsis-save');
   const modalBookFactsEl = document.getElementById('modal-book-facts');
   const modalSynopsisEl = document.getElementById('modal-synopsis');
   const modalCategoriesEl = document.getElementById('modal-categories');
@@ -465,22 +486,43 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
     if (book.page_count) facts.push(`${book.page_count} pages`);
     if (book.publisher) facts.push(escapeHtml(book.publisher));
     if (book.published_date) facts.push(escapeHtml(book.published_date));
+    // ISBN sits under the author line in the header, where it's useful for
+    // looking a book up or checking a shelf copy against the record.
+    if (modalIsbnEl) {
+      const isbn = book.isbn && !String(book.isbn).startsWith('manual-') ? book.isbn : '';
+      modalIsbnEl.textContent = isbn ? `ISBN ${isbn}` : '';
+      modalIsbnEl.style.display = isbn ? '' : 'none';
+    }
+
+    // Copies summary in the header, for titles with more than one.
+    if (modalCopiesEl) {
+      const copies = Number(book.copies) || 1;
+      const out = Number(book.checked_out_count) || 0;
+      const inLib = book.available_count == null ? copies - out : Number(book.available_count);
+      modalCopiesEl.textContent = copies > 1 ? `${copies} copies — ${inLib} in library, ${out} checked out` : '';
+      modalCopiesEl.style.display = copies > 1 ? '' : 'none';
+    }
+
     if (modalBookFactsEl) {
       modalBookFactsEl.innerHTML = facts.length
         ? facts.map((f) => `<span class="book-fact">${f}</span>`).join('')
         : '';
     }
+    // Synopsis: shown as text when we have one, and as an editable box when we
+    // don't — a lookup that came back empty shouldn't leave a dead end.
+    const synopsis = (book.description || '').trim();
     if (modalSynopsisEl) {
-      // Google Books returns the synopsis as HTML; render it as text so no
-      // markup from the lookup ends up in the page.
-      const synopsis = (book.description || '').trim();
       modalSynopsisEl.textContent = synopsis;
-      modalSynopsisEl.classList.toggle('empty-hint', !synopsis);
-      if (!synopsis) modalSynopsisEl.textContent = 'No synopsis available for this book.';
+      modalSynopsisEl.style.display = synopsis ? '' : 'none';
+      modalSynopsisEl.classList.remove('empty-hint');
     }
-    if (modalBookInfoSection) {
-      modalBookInfoSection.style.display = facts.length || (book.description || '').trim() ? '' : 'none';
+    if (modalSynopsisEditEl) {
+      modalSynopsisEditEl.style.display = synopsis ? 'none' : '';
+      if (!synopsis && modalSynopsisInput) modalSynopsisInput.value = '';
     }
+    // The section always shows now — even with no facts, it carries the
+    // synopsis editor.
+    if (modalBookInfoSection) modalBookInfoSection.style.display = '';
 
     // Categories as the lookup reported them — read-only reference data,
     // unlike the editable Genre field below. The server stores them already
@@ -1032,6 +1074,37 @@ function initBookModal({ onChange, library, context = 'library' } = {}) {
       modalGenreSaveBtn.disabled = false;
     }
   });
+
+  // Save a synopsis the user wrote themselves.
+  if (modalSynopsisSave) {
+    modalSynopsisSave.addEventListener('click', async () => {
+      if (!currentModalBook) return;
+      const text = modalSynopsisInput.value.trim();
+      if (!text) {
+        showModalStatus('Write a synopsis first.', 'err');
+        return;
+      }
+      modalSynopsisSave.disabled = true;
+      try {
+        const res = await fetch(`/api/books/${currentModalBook.id}/synopsis`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ description: text }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showModalStatus(data.error || 'Could not save the synopsis.', 'err');
+          return;
+        }
+        await refreshAfterChange(data.book);
+        showModalStatus('Synopsis saved ✓', 'ok');
+      } catch (err) {
+        showModalStatus('Network error — is the server running?', 'err');
+      } finally {
+        modalSynopsisSave.disabled = false;
+      }
+    });
+  }
 
   // Show/hide the categories beyond the first ten.
   if (modalCategoriesEl) {

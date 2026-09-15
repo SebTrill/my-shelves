@@ -153,6 +153,8 @@
       <div class="modal-header-info">
         <h3 id="modal-title"></h3>
         <p id="modal-authors" class="modal-authors"></p>
+        <p id="modal-isbn" class="modal-isbn"></p>
+        <p id="modal-copies" class="modal-copies"></p>
       </div>
 
     <div class="cover-edit-panel" id="modal-cover-edit-panel">
@@ -209,6 +211,13 @@
           <div class="modal-section-label">About this book</div>
           <div class="book-facts" id="modal-book-facts"></div>
           <div class="synopsis" id="modal-synopsis"></div>
+          <!-- Shown only when no synopsis came back from the lookup, so the
+               user can write their own rather than hit a dead end. -->
+          <div class="synopsis-edit" id="modal-synopsis-edit" style="display:none;">
+            <textarea id="modal-synopsis-input" rows="4"
+                      placeholder="No synopsis was found for this book — write one here."></textarea>
+            <button id="modal-synopsis-save" type="button">Save synopsis</button>
+          </div>
         </div>
 
         <!-- Categories as the lookup API reported them - reference data, so

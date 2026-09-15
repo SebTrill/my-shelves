@@ -262,7 +262,7 @@ function checkedOutItem(book) {
           ${overdue ? '<span class="badge-overdue">Overdue</span>' : ''}
         </div>
       </div>
-      <button class="return-btn" data-id="${book.id}" type="button">↩ Mark returned</button>
+      <button class="return-btn" data-id="${book.id}" data-loan="${book.loan_id || ''}" type="button">↩ Mark returned</button>
     </div>
   `;
 }
@@ -281,7 +281,7 @@ function overdueItem(book) {
           ${dueDescription(book)}
         </div>
       </div>
-      <button class="return-btn" data-id="${book.id}" type="button">↩ Mark returned</button>
+      <button class="return-btn" data-id="${book.id}" data-loan="${book.loan_id || ''}" type="button">↩ Mark returned</button>
     </div>
   `;
 }
@@ -308,11 +308,27 @@ function availableItem(book) {
 }
 
 function renderCheckoutLists() {
-  const checkedOut = checkoutBooksCache.filter((b) => b.status === 'checked_out');
+  // One row per OPEN LOAN rather than per book: a title with three copies and
+  // two of them out belongs in BOTH lists — two rows here showing who has
+  // them, and still on the available list because one copy is free.
+  const checkedOut = [];
+  checkoutBooksCache.forEach((book) => {
+    (book.currentLoans || []).forEach((loan) => {
+      checkedOut.push({
+        ...book,
+        // The row describes this particular loan.
+        borrower: loan.borrower,
+        due_at: loan.due_at,
+        due_time: loan.due_time,
+        checkout_kind: loan.checkout_kind,
+        loan_id: loan.id,
+      });
+    });
+  });
 
   const q = checkoutSearchEl.value.trim().toLowerCase();
   const available = checkoutBooksCache.filter((b) => {
-    if (b.status === 'checked_out') return false;
+    if ((b.available_count == null ? 1 : b.available_count) <= 0) return false;
     if (!q) return true;
     return (
       (b.title || '').toLowerCase().includes(q) ||
@@ -361,7 +377,15 @@ async function handleCheckedOutListClick(e) {
   if (btn) {
     btn.disabled = true;
     try {
-      const res = await fetch(`/api/books/${btn.dataset.id}/checkin`, { method: 'POST' });
+      // Each row IS one loan, so the button already knows whose copy is coming
+      // back — no need to ask which borrower.
+      const loanId = btn.dataset.loan || null;
+
+      const res = await fetch(`/api/books/${btn.dataset.id}/checkin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(loanId ? { loan_id: loanId } : {}),
+      });
       const data = await res.json();
       if (!res.ok) {
         showCheckoutStatus(data.error || 'Could not return this book.', 'err');
@@ -419,10 +443,28 @@ availableListEl.addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!res.ok) {
       showCheckoutStatus(data.error || 'Could not check out this book.', 'err');
+      // When every copy is out, say who has them and when each is due back —
+      // otherwise "no copies left" leaves the user with nowhere to go.
+      if (data.currentLoans && data.currentLoans.length) {
+        const holders = data.currentLoans
+          .map((l) => {
+            const due = l.due_at
+              ? `due ${l.due_at}${l.checkout_kind === 'temporary' && l.due_time ? ' at ' + formatTime(l.due_time) : ''}`
+              : 'no due date';
+            return `${l.borrower} (${due})`;
+          })
+          .join(', ');
+        showToast(`${data.error} Currently with: ${holders}.`, 'err', {
+          title: 'No copies available',
+          duration: 11000,
+        });
+      }
       submitBtn.disabled = false;
       return;
     }
-    showCheckoutStatus(`Checked out "${data.book.title}" to ${data.book.borrower} ✓`, 'ok');
+    // Use the borrower we submitted: with several copies out, the book-level
+    // borrower column only summarises one of them.
+    showCheckoutStatus(`Checked out "${data.book.title}" to ${payload.borrower} ✓`, 'ok');
     await loadCheckoutTab();
   } catch (err) {
     showCheckoutStatus('Network error — is the server running?', 'err');

@@ -200,6 +200,8 @@ for (const [col, def] of Object.entries({
   categories: 'TEXT',
   lexile: 'TEXT',
   grade_level: 'TEXT',
+  // How many copies of this title the library owns. See migrations/0004.
+  copies: 'INTEGER NOT NULL DEFAULT 1',
 })) {
   if (!existingColumns.has(col)) {
     db.exec(`ALTER TABLE books ADD COLUMN ${col} ${def}`);
@@ -212,6 +214,9 @@ const historyColumns = new Set(db.prepare('PRAGMA table_info(checkout_history)')
 for (const [col, def] of Object.entries({
   checkout_kind: "TEXT NOT NULL DEFAULT 'standard'",
   due_time: 'TEXT',
+  // Per-loan due date: copies of one title can be out to different people
+  // with different return dates.
+  due_at: 'TEXT',
 })) {
   if (!historyColumns.has(col)) {
     db.exec(`ALTER TABLE checkout_history ADD COLUMN ${col} ${def}`);
@@ -310,8 +315,8 @@ const deleteSessionStmt = db.prepare('DELETE FROM reading_sessions WHERE id = ?'
 
 // Checkout / borrower history
 const insertCheckoutHistoryStmt = db.prepare(`
-  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time, due_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const openCheckoutHistoryForBookStmt = db.prepare(`
   SELECT * FROM checkout_history WHERE book_id = ? AND returned_at IS NULL ORDER BY checked_out_at DESC LIMIT 1
@@ -391,8 +396,30 @@ const listGenresAllLibrariesStmt = db.prepare(`
 function hydrateBook(book) {
   if (!book) return book;
   const history = checkoutHistoryForBookStmt.all(book.id);
+  // Copy accounting. Every open loan (returned_at still NULL) is one copy in
+  // someone's hands, so the counts are derived rather than stored — there is
+  // no separate tally that can drift out of step with the loan records.
+  const openLoans = history.filter((h) => !h.returned_at);
+  const copies = Math.max(1, Number(book.copies) || 1);
+  const checkedOutCount = Math.min(openLoans.length, copies);
+  const availableCount = Math.max(0, copies - checkedOutCount);
+
   return {
     ...book,
+    copies,
+    checked_out_count: checkedOutCount,
+    available_count: availableCount,
+    // A title only counts as "checked out" once every copy is gone.
+    status: availableCount > 0 ? 'available' : 'checked_out',
+    // Who currently holds a copy, and when each is due back.
+    currentLoans: openLoans.map((h) => ({
+      id: h.id,
+      borrower: h.borrower,
+      checked_out_at: h.checked_out_at,
+      due_at: h.due_at || null,
+      due_time: h.due_time || null,
+      checkout_kind: h.checkout_kind || 'standard',
+    })),
     is_read: !!book.is_read,
     tags: tagsForBookStmt.all(book.id),
     shelves: shelvesForBookStmt.all(book.id),
@@ -592,6 +619,30 @@ async function fetchOpenLibrarySynopsis(isbn) {
   }
 }
 
+// Categories arrive in whatever languages a book has been catalogued in —
+// Open Library in particular mixes Portuguese, Spanish and Russian subjects
+// into English records. Only English ones are kept.
+//
+// Non-Latin scripts are unambiguous and caught outright. Latin-script
+// languages can't be identified with certainty from two or three words, so
+// this uses two practical signals: letters English doesn't use (ã, ñ, ç, ø,
+// ł…) and short function words that are common in other languages and rare as
+// whole words in English category names. It is a heuristic — an unusual
+// English heading could be dropped — but it errs toward dropping rather than
+// keeping, since a wrong category is worse than a missing one.
+const NON_LATIN_SCRIPT = /[Ѐ-ӿͰ-Ͽ֐-׿؀-ۿऀ-ॿ぀-ヿ㐀-鿿가-힯]/;
+const NON_ENGLISH_LETTERS = /[ãõñçåøæłżśćęąíóúáéêôîûùòìäöüß]/i;
+const NON_ENGLISH_WORDS =
+  /\b(el|la|los|las|del|une|une|des|une|le|les|du|et|dans|und|der|die|das|mit|für|il|lo|gli|della|dei|em|de|da|do|dos|das|para|com|ficc?ión|ficção|literatura|infantil|juvenil|roman|livre|livros|libros|kinder|jugend|geschichte|histoire|novela|cuentos|niños|obras)\b/i;
+
+function isEnglishCategory(value) {
+  const text = String(value || '');
+  if (NON_LATIN_SCRIPT.test(text)) return false;
+  if (NON_ENGLISH_LETTERS.test(text)) return false;
+  if (NON_ENGLISH_WORDS.test(text)) return false;
+  return true;
+}
+
 // ---------- Category hygiene ----------
 // Open Library subjects in particular are a mix of real subject headings and
 // machine tags — "series:Luz_e_Escuridão", "nyt:chapter-books", "lending
@@ -656,6 +707,7 @@ function cleanCategories(rawList) {
   const seen = new Map();
   for (const part of parts) {
     if (!isUsableCategory(part)) continue;
+    if (!isEnglishCategory(part)) continue;
     if (/^general$/i.test(part)) continue; // "…/ General" says nothing
     const key = part.toLowerCase();
     if (!seen.has(key)) seen.set(key, part);
@@ -866,6 +918,14 @@ function stripHtml(value) {
 
 // Scan (or manually enter) an ISBN. Looks up metadata and saves it into the
 // given library ("personal" or "school", defaults to "personal").
+// Adding a book that's already in the library means the user owns another
+// copy, not that they made a mistake — so the existing row gains a copy
+// rather than the add being rejected. Returns the updated book.
+function addCopyToExisting(bookId) {
+  db.prepare('UPDATE books SET copies = COALESCE(copies, 1) + 1 WHERE id = ?').run(bookId);
+  return getBookOrNull(bookId);
+}
+
 // Optionally file a newly added book onto a bookshelf. Adding to a shelf is
 // opt-in — with no shelf_id the book simply lands in the library unshelved,
 // which is the default the Add a Book form ships with. The shelf must belong
@@ -887,7 +947,9 @@ app.post('/api/scan', async (req, res) => {
 
   const existing = findByIsbnStmt.get(isbn);
   if (existing) {
-    return res.status(200).json({ book: getBookOrNull(existing.id), duplicate: true });
+    const book = addCopyToExisting(existing.id);
+    assignShelfOnAdd(existing.id, req.body.shelf_id, library);
+    return res.status(200).json({ book, duplicate: true, copyAdded: true });
   }
 
   const meta = await lookupBook(isbn);
@@ -985,7 +1047,9 @@ app.post('/api/scan/batch', (req, res) => {
 
     const existing = findByIsbnStmt.get(isbn);
     if (existing) {
-      results.push({ isbn, status: 'duplicate', title: existing.title });
+      addCopyToExisting(existing.id);
+      assignShelfOnAdd(existing.id, req.body.shelf_id, library);
+      results.push({ isbn, status: 'copy-added', title: existing.title });
       continue;
     }
 
@@ -1024,6 +1088,7 @@ app.post('/api/scan/batch', (req, res) => {
   res.status(201).json({
     results,
     added: results.filter((r) => r.status === 'added').length,
+    copiesAdded: results.filter((r) => r.status === 'copy-added').length,
     duplicates: results.filter((r) => r.status === 'duplicate').length,
     failed: results.filter((r) => r.status === 'failed' || r.status === 'invalid').length,
   });
@@ -1035,7 +1100,9 @@ app.post('/api/books', (req, res) => {
   const library = cleanLibrary(req.body.library);
   const existing = findByIsbnStmt.get(isbn);
   if (existing) {
-    return res.status(200).json({ book: getBookOrNull(existing.id), duplicate: true });
+    const book = addCopyToExisting(existing.id);
+    assignShelfOnAdd(existing.id, req.body.shelf_id, library);
+    return res.status(200).json({ book, duplicate: true, copyAdded: true });
   }
   const record = {
     isbn,
@@ -1107,6 +1174,16 @@ app.post('/api/books/:id/reading-level', (req, res) => {
   res.json({ book: getBookOrNull(req.params.id) });
 });
 
+// Edit a book's synopsis — used when no lookup source had one and the user
+// wants to write their own.
+app.post('/api/books/:id/synopsis', (req, res) => {
+  const book = findByIdStmt.get(req.params.id);
+  if (!book) return res.status(404).json({ error: 'Not found' });
+  const description = String(req.body.description || '').trim().slice(0, 8000);
+  db.prepare('UPDATE books SET description = ? WHERE id = ?').run(description || null, req.params.id);
+  res.json({ book: getBookOrNull(req.params.id) });
+});
+
 app.get('/api/books', (req, res) => {
   const q = (req.query.q || '').trim();
   const status = (req.query.status || '').trim();
@@ -1123,9 +1200,20 @@ app.get('/api/books', (req, res) => {
 });
 
 // Remove a book.
+// Deleting with ?scope=copy removes ONE copy of a title you own several of;
+// anything else removes the title and all its copies. A title down to its last
+// copy is removed outright either way.
 app.delete('/api/books/:id', (req, res) => {
-  const info = deleteStmt.run(req.params.id);
-  if (info.changes === 0) return res.status(404).json({ error: 'Not found' });
+  const book = findByIdStmt.get(req.params.id);
+  if (!book) return res.status(404).json({ error: 'Not found' });
+
+  const copies = Math.max(1, Number(book.copies) || 1);
+  if (req.query.scope === 'copy' && copies > 1) {
+    db.prepare('UPDATE books SET copies = copies - 1 WHERE id = ?').run(req.params.id);
+    return res.json({ book: getBookOrNull(req.params.id), removedCopy: true });
+  }
+
+  deleteStmt.run(req.params.id);
   res.status(204).end();
 });
 
@@ -1134,9 +1222,22 @@ app.delete('/api/books/:id', (req, res) => {
 app.post('/api/books/:id/checkout', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
-  if (book.status === 'checked_out') {
-    return res.status(409).json({ error: `"${book.title}" is already checked out.` });
+
+  // With multiple copies, "already checked out" only holds once EVERY copy is
+  // out. The refusal names who has them and when each is due, so the user can
+  // see why there's nothing left to lend.
+  const hydrated = getBookOrNull(req.params.id);
+  if (hydrated.available_count <= 0) {
+    return res.status(409).json({
+      error:
+        hydrated.copies === 1
+          ? `"${book.title}" is already checked out.`
+          : `All ${hydrated.copies} copies of "${book.title}" are checked out.`,
+      book: hydrated,
+      currentLoans: hydrated.currentLoans,
+    });
   }
+
   const borrower = (req.body.borrower || '').trim();
   if (!borrower) return res.status(400).json({ error: 'A borrower name is required.' });
   // Two kinds of loan: an open-ended 'standard' one with an optional due
@@ -1155,7 +1256,7 @@ app.post('/api/books/:id/checkout', (req, res) => {
   }
 
   checkoutStmt.run(borrower, dueAt, dueTime, kind, req.params.id);
-  insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null, kind, dueTime);
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, new Date().toISOString(), null, null, null, kind, dueTime, dueAt);
   res.json({ book: getBookOrNull(req.params.id) });
 });
 
@@ -1163,13 +1264,35 @@ app.post('/api/books/:id/checkout', (req, res) => {
 app.post('/api/books/:id/checkin', (req, res) => {
   const book = findByIdStmt.get(req.params.id);
   if (!book) return res.status(404).json({ error: 'Not found' });
-  if (book.status !== 'checked_out') {
+
+  const hydrated = getBookOrNull(req.params.id);
+  if (!hydrated.currentLoans.length) {
     return res.status(409).json({ error: `"${book.title}" isn't checked out.` });
   }
-  checkinStmt.run(req.params.id);
-  const openEntry = openCheckoutHistoryForBookStmt.get(req.params.id);
-  if (openEntry) returnCheckoutHistoryStmt.run(new Date().toISOString(), openEntry.id);
-  res.json({ book: getBookOrNull(req.params.id) });
+
+  // Several copies can be out to different people, so the caller says WHOSE
+  // copy is coming back (loan_id). Falls back to the single open loan when
+  // there's only one, so a one-copy return needs no extra information.
+  const loanId = req.body.loan_id;
+  const loan = loanId
+    ? hydrated.currentLoans.find((l) => String(l.id) === String(loanId))
+    : hydrated.currentLoans.length === 1
+      ? hydrated.currentLoans[0]
+      : null;
+
+  if (!loan) {
+    return res.status(400).json({
+      error: 'Several copies are out — say which borrower is returning one.',
+      currentLoans: hydrated.currentLoans,
+    });
+  }
+
+  returnCheckoutHistoryStmt.run(new Date().toISOString(), loan.id);
+
+  const after = getBookOrNull(req.params.id);
+  if (!after.currentLoans.length) checkinStmt.run(req.params.id);
+
+  res.json({ book: getBookOrNull(req.params.id), returned: loan });
 });
 
 // ---------- Borrower / checkout history ----------
@@ -1199,7 +1322,7 @@ app.post('/api/books/:id/checkout-history', (req, res) => {
     return res.status(400).json({ error: 'rating must be an integer from 1 to 5 (or left blank).' });
   }
 
-  insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating, 'standard', null);
+  insertCheckoutHistoryStmt.run(req.params.id, borrower, checkedOutAt, returnedAt, notes, rating, 'standard', null, null);
   res.status(201).json({ book: getBookOrNull(req.params.id) });
 });
 
