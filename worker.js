@@ -2122,5 +2122,95 @@ app.get('/api/checkout-stats', async (req, res) => {
   res.json(await buildCheckoutStats({ from, to, library: req.query.library }));
 });
 
+// ---------- Book nooks ----------
+// Mirrors the block in server.js. The difference is where the bytes come
+// from: there it is a hand-signed request to R2's S3 endpoint, here it is the
+// MODELS binding in wrangler.jsonc, so the bucket never has to be public and
+// no keys exist anywhere.
+//
+// Two objects per nook — the master the user uploaded, and a shelf-size bake
+// beside it under web/, written by tools/bake-nooks.mjs and by nothing else.
+// The shelf draws the bake; opening a nook full-size streams the master.
+
+/* '3d-models/foo.glb' -> '3d-models/web/foo.glb'. A rule rather than a second
+   column, so the two can never fall out of step. */
+function webKeyFor(objectKey) {
+  const i = objectKey.lastIndexOf('/');
+  return i < 0 ? 'web/' + objectKey : objectKey.slice(0, i) + '/web/' + objectKey.slice(i + 1);
+}
+
+const NOOK_PLACEMENTS_SQL =
+  `SELECT p.id, p.library, p.position, p.model_id, m.slug, m.name, m.aspect, m.glow,
+          m.master_bytes, m.web_bytes
+     FROM nook_placements p
+     JOIN nook_models m ON m.id = p.model_id
+    WHERE p.library = ?
+    ORDER BY p.position ASC, p.id ASC`;
+
+async function sendModel(res, objectKey) {
+  if (!env.MODELS) {
+    return res.status(503).json({ error: 'No models bucket is bound.' });
+  }
+  const object = await env.MODELS.get(objectKey);
+  if (!object) return res.status(404).json({ error: 'No such model file.' });
+
+  res.setHeader('Content-Type', 'model/gltf-binary');
+  // A baked nook never changes without changing name, so this is safe to keep
+  // for a year — a returning visitor never re-downloads one.
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (object.size != null) res.setHeader('Content-Length', String(object.size));
+  if (object.httpEtag) res.setHeader('ETag', object.httpEtag);
+  res.end(Buffer.from(await object.arrayBuffer()));
+}
+
+app.get('/api/nooks/:slug/model.glb', async (req, res) => {
+  const model = await dbGet('SELECT * FROM nook_models WHERE slug = ?', req.params.slug);
+  if (!model) return res.status(404).json({ error: 'No such nook.' });
+  await sendModel(res, webKeyFor(model.object_key));
+});
+
+app.get('/api/nooks/:slug/master.glb', async (req, res) => {
+  const model = await dbGet('SELECT * FROM nook_models WHERE slug = ?', req.params.slug);
+  if (!model) return res.status(404).json({ error: 'No such nook.' });
+  await sendModel(res, model.object_key);
+});
+
+app.get('/api/nooks', async (req, res) => {
+  const library = await cleanLibrary(req.query.library);
+  res.json({
+    library,
+    models: await dbAll(
+      'SELECT * FROM nook_models ORDER BY sort_order ASC, name COLLATE NOCASE ASC'
+    ),
+    placements: await dbAll(NOOK_PLACEMENTS_SQL, library)
+  });
+});
+
+app.post('/api/nooks/placements', async (req, res) => {
+  const library = await cleanLibrary(req.body.library);
+  const model = await dbGet('SELECT * FROM nook_models WHERE slug = ?',
+                            String(req.body.slug || '').trim());
+  if (!model) return res.status(400).json({ error: 'No such nook.' });
+  const position = Math.max(0, Math.round(Number(req.body.position) || 0));
+  await dbRun('INSERT INTO nook_placements (library, model_id, position) VALUES (?, ?, ?)',
+              library, model.id, position);
+  res.json({ library, placements: await dbAll(NOOK_PLACEMENTS_SQL, library) });
+});
+
+app.post('/api/nooks/placements/:id', async (req, res) => {
+  const row = await dbGet('SELECT * FROM nook_placements WHERE id = ?', req.params.id);
+  if (!row) return res.status(404).json({ error: 'No such placement.' });
+  const position = Math.max(0, Math.round(Number(req.body.position) || 0));
+  await dbRun('UPDATE nook_placements SET position = ? WHERE id = ?', position, row.id);
+  res.json({ library: row.library, placements: await dbAll(NOOK_PLACEMENTS_SQL, row.library) });
+});
+
+app.delete('/api/nooks/placements/:id', async (req, res) => {
+  const row = await dbGet('SELECT * FROM nook_placements WHERE id = ?', req.params.id);
+  if (!row) return res.status(404).json({ error: 'No such placement.' });
+  await dbRun('DELETE FROM nook_placements WHERE id = ?', row.id);
+  res.json({ library: row.library, placements: await dbAll(NOOK_PLACEMENTS_SQL, row.library) });
+});
+
 app.listen(3000);
 export default httpServerHandler({ port: 3000 });
