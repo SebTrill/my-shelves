@@ -144,12 +144,14 @@ async function loadBooks(query = '') {
   const books = await res.json();
   libraryBooksCache = books;
 
+  if (window.Nooks) window.Nooks.clearSlots();
   renderGradeFilterOptions(books);
   countEl.textContent = `${books.length} book${books.length === 1 ? '' : 's'}`;
   renderBookList(gridEl, books, {
     emptyText: 'No books match these filters yet.',
     groupBy: groupSelect ? groupSelect.value : 'none',
     shelves: shelvesCache,
+    ...nookOptions(),
   });
 }
 
@@ -1381,7 +1383,189 @@ async function openDeepLinkedBook() {
 (async function init() {
   await fetchLibraries();
   applyLibraryChrome();
+  await loadNooks();
   await Promise.all([renderShelfBar(), fetchTags(CURRENT_LIBRARY), fetchGenres(CURRENT_LIBRARY), loadBooks()]);
   await activateTab(currentTab());
   await openDeepLinkedBook();
 })();
+
+/* ---------------- Book nooks ----------------
+   A nook is furniture standing in the run of books. It is pinned to a place
+   in the *book order*, not to a board and a slot, because the boards are
+   drawn rather than stored — how many there are changes with the width of
+   the window. So a nook keeps its place across a resize, and it is hidden
+   whenever the list has been filtered, searched, sorted away from the
+   default or grouped, since "twelfth from the front" stops meaning anything
+   once half the books are missing. Clear the filter and it comes back. */
+
+let nookPlacements = [];
+let nookModels = [];
+let nooksEditing = false;
+
+function nooksMeaningful() {
+  return (
+    !searchEl.value.trim() &&
+    librarySort === 'added_desc' &&
+    (!groupSelect || groupSelect.value === 'none') &&
+    !libraryFilters.status && !libraryFilters.shelfId && !libraryFilters.tag &&
+    !libraryFilters.genre && !libraryFilters.grade &&
+    !libraryFilters.lexileMin && !libraryFilters.lexileMax
+  );
+}
+
+async function loadNooks() {
+  if (!window.Nooks) return;
+  try {
+    const res = await fetch(`/api/nooks?library=${encodeURIComponent(CURRENT_LIBRARY)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    nookModels = data.models || [];
+    nookPlacements = data.placements || [];
+    renderNookDrawer();
+  } catch (err) { /* the shelf is fine without them */ }
+}
+
+function nookOptions() {
+  if (!window.Nooks || !nooksMeaningful() || !nookPlacements.length) return {};
+  return {
+    nooks: nookPlacements,
+    buildNook: (placement) => window.Nooks.buildSlot(placement, {
+      editable: nooksEditing,
+      onRemove: removeNook,
+    }),
+    onNookRefused: (placement) => {
+      showToast(`${placement.name} is wider than this shelf — it is not being shown.`);
+    },
+  };
+}
+
+async function removeNook(placement) {
+  try {
+    const res = await fetch(`/api/nooks/placements/${placement.id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+    nookPlacements = (await res.json()).placements || [];
+    await loadBooks(searchEl.value);
+    showToast(`${placement.name} taken off the shelf.`);
+  } catch (err) { showToast('Could not remove that nook.'); }
+}
+
+async function placeNook(slug, position) {
+  try {
+    const res = await fetch('/api/nooks/placements', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ library: CURRENT_LIBRARY, slug, position }),
+    });
+    if (!res.ok) throw new Error();
+    nookPlacements = (await res.json()).placements || [];
+    await loadBooks(searchEl.value);
+  } catch (err) { showToast('Could not place that nook.'); }
+}
+
+/* ---- the drawer ---- */
+
+const nookBtn = document.getElementById('nook-btn');
+const nookDrawer = document.getElementById('nook-drawer');
+
+function renderNookDrawer() {
+  const body = document.getElementById('nook-drawer-body');
+  if (!body) return;
+  body.innerHTML = nookModels.map((m) => `
+    <div class="nook-chip" data-slug="${escapeHtml(m.slug)}" data-aspect="${m.aspect}">
+      <b>${escapeHtml(m.name)}</b>
+      <i>${m.aspect > 1 ? 'wide' : 'tall'}</i>
+    </div>`).join('');
+}
+
+if (nookBtn) {
+  nookBtn.addEventListener('click', () => {
+    if (!nooksMeaningful()) {
+      showToast('Clear the search and filters first — a nook has no place in a filtered shelf.');
+      return;
+    }
+    nooksEditing = !nooksEditing;
+    nookBtn.setAttribute('aria-pressed', String(nooksEditing));
+    nookDrawer.hidden = !nooksEditing;
+    loadBooks(searchEl.value);
+  });
+}
+
+const nookToggle = document.getElementById('nook-drawer-toggle');
+if (nookToggle) {
+  nookToggle.addEventListener('click', () => nookDrawer.classList.toggle('closed'));
+}
+
+/* Drag a nook out of the drawer and onto the shelf. The caret shows which
+   gap it will take; dropping puts it there and the books shuffle along. */
+if (nookDrawer) {
+  let drag = null, ghost = null, caret = null;
+
+  nookDrawer.addEventListener('pointerdown', (e) => {
+    const chip = e.target.closest('.nook-chip');
+    if (!chip) return;
+    e.preventDefault();
+    drag = { slug: chip.dataset.slug, name: chip.querySelector('b').textContent, index: 0, row: null };
+    ghost = document.createElement('div');
+    ghost.className = 'nook-ghost';
+    ghost.textContent = drag.name;
+    document.body.appendChild(ghost);
+    caret = document.createElement('div');
+    caret.className = 'nook-caret';
+    document.body.appendChild(caret);
+    onMove(e);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onDrop, { once: true });
+  });
+
+  function onMove(e) {
+    if (!drag) return;
+    ghost.style.left = `${e.clientX}px`;
+    ghost.style.top = `${e.clientY}px`;
+    ghost.style.display = 'none';
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    ghost.style.display = '';
+    const row = under && under.closest ? under.closest('.bookcase .row') : null;
+
+    document.querySelectorAll('.row.nook-drop').forEach((r) => r.classList.remove('nook-drop'));
+    if (!row) { drag.row = null; caret.style.display = 'none'; return; }
+    row.classList.add('nook-drop');
+    caret.style.display = '';
+
+    /* Which gap: before the first element whose midpoint is right of the
+       pointer. The index it maps to is a count of *books* before it, since
+       that is what a placement stores. */
+    const rows = [...document.querySelectorAll('.bookcase .row')];
+    let books = 0;
+    for (const r of rows) {
+      if (r === row) break;
+      books += [...r.children].filter((c) => c.classList.contains('book-spine')).length;
+    }
+    const kids = [...row.children];
+    let idx = kids.length;
+    for (let i = 0; i < kids.length; i++) {
+      const kr = kids[i].getBoundingClientRect();
+      if (e.clientX < kr.left + kr.width / 2) { idx = i; break; }
+    }
+    drag.index = books + kids.slice(0, idx).filter((c) => c.classList.contains('book-spine')).length;
+    drag.row = row;
+
+    const rr = row.getBoundingClientRect();
+    const x = idx < kids.length
+      ? kids[idx].getBoundingClientRect().left - 2
+      : (kids.length ? kids[kids.length - 1].getBoundingClientRect().right + 2 : rr.left + 18);
+    const h = window.Nooks ? window.Nooks.height : 244;
+    caret.style.left = `${x - 1}px`;
+    caret.style.top = `${rr.bottom - h}px`;
+    caret.style.height = `${h}px`;
+  }
+
+  function onDrop() {
+    window.removeEventListener('pointermove', onMove);
+    document.querySelectorAll('.row.nook-drop').forEach((r) => r.classList.remove('nook-drop'));
+    if (caret) caret.remove();
+    const d = drag, g = ghost;
+    drag = null; ghost = null;
+    if (g) g.remove();
+    if (d && d.row) placeNook(d.slug, d.index);
+  }
+}

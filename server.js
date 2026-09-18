@@ -79,6 +79,36 @@ db.exec(`
     PRIMARY KEY (library, hour)
   );
 
+  -- Book nooks. The catalogue is global — a model you own is available in
+  -- every library — while a placement belongs to one library and holds a
+  -- *place in the book order* rather than a shelf and a slot. The boards in
+  -- the bookcase are drawn, not stored: how many there are changes with the
+  -- width of the window, so "after the twelfth book" survives a resize and a
+  -- re-sort where "board 2, slot 5" would not.
+  CREATE TABLE IF NOT EXISTS nook_models (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    object_key TEXT NOT NULL,
+    aspect REAL NOT NULL,
+    glow TEXT NOT NULL DEFAULT '#ffd79a',
+    master_bytes INTEGER,
+    web_bytes INTEGER,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS nook_placements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    library TEXT NOT NULL DEFAULT 'personal',
+    model_id INTEGER NOT NULL REFERENCES nook_models(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now'))
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_nook_placements_library
+    ON nook_placements (library, position);
+
   CREATE TABLE IF NOT EXISTS shelves (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL COLLATE NOCASE,
@@ -134,6 +164,24 @@ db.exec(`
 // Seed the two libraries that used to be hardcoded, so existing data (which
 // used the literal strings 'personal'/'school' in books.library etc.) keeps
 // resolving correctly once libraries become a real, addable list.
+// The eight nooks already in the bucket. Same rows migration 0007 puts into
+// D1 — this is the local-SQLite half, since server.js builds its own schema.
+[
+  ['bookstore_2_nook',  'Soul Bookstore',   0.626, '#ffd79a', 1],
+  ['bookstore_3_nook',  'Shakespeare & Co', 0.529, '#ffe6c0', 2],
+  ['library_1_nook',    'The Old Library',  0.837, '#ffdca8', 3],
+  ['greenhouse_1_nook', 'Garden House',     0.565, '#dff0d8', 4],
+  ['alleyway_1_nook',   'Lantern Alley',    0.505, '#ffb27a', 5],
+  ['alleyway_2_nook',   'Blossom Alley',    0.522, '#ffd2d8', 6],
+  ['train_car_nook',    'The Reading Car',  0.686, '#ffcf8a', 7],
+  ['bookstore_1_nook',  'The Rotunda',      1.298, '#ffd79a', 8]
+].forEach(([slug, name, aspect, glow, order]) => {
+  db.prepare(
+    `INSERT OR IGNORE INTO nook_models (slug, name, object_key, aspect, glow, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(slug, name, `3d-models/${slug}.glb`, aspect, glow, order);
+});
+
 const libraryCountRow = db.prepare('SELECT COUNT(*) AS n FROM libraries').get();
 if (libraryCountRow.n === 0) {
   const seedLibraryStmt = db.prepare('INSERT INTO libraries (slug, name, icon, sort_order) VALUES (?, ?, ?, ?)');
@@ -2315,6 +2363,173 @@ app.get('/api/checkout-stats', (req, res) => {
   const from = (req.query.from || '').trim() || null;
   const to = (req.query.to || '').trim() || null;
   res.json(buildCheckoutStats({ from, to, library: req.query.library }));
+});
+
+// ---------- Book nooks ----------
+// The models are not in this repo and never will be: they live in R2, and the
+// only thing that writes to that bucket is tools/bake-nooks.mjs. Two objects
+// exist per nook — the master the user uploaded, and a shelf-size bake beside
+// it under web/. The shelf draws the bake; opening a nook full-size streams
+// the master. Nothing is ever served straight from the bucket, so the bucket
+// stays private and the masters cannot be hot-linked.
+//
+// The Worker build gets this for free through an R2 binding. Here on a plain
+// VPS there is no binding, so the request is signed by hand against R2's
+// S3-compatible endpoint — sixty lines of crypto rather than the AWS SDK,
+// which is the same trade this file already makes for .xlsx and body parsing.
+const crypto = require('crypto');
+
+const R2 = {
+  account: process.env.R2_ACCOUNT_ID || '',
+  bucket: process.env.R2_BUCKET || 'shelves-photos',
+  key: process.env.R2_ACCESS_KEY_ID || '',
+  secret: process.env.R2_SECRET_ACCESS_KEY || ''
+};
+const R2_READY = !!(R2.account && R2.key && R2.secret);
+
+const EMPTY_SHA256 = crypto.createHash('sha256').update('').digest('hex');
+
+function hmac(key, msg) { return crypto.createHmac('sha256', key).update(msg).digest(); }
+
+/* A SigV4 GET. R2 uses region "auto" and service "s3". */
+function signedR2Url(objectKey) {
+  const host = `${R2.account}.r2.cloudflarestorage.com`;
+  const stamp = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');   // 20260918T034500Z
+  const day = stamp.slice(0, 8);
+  const uri = '/' + [R2.bucket, ...objectKey.split('/')].map(encodeURIComponent).join('/');
+  const headers = `host:${host}\nx-amz-content-sha256:${EMPTY_SHA256}\nx-amz-date:${stamp}\n`;
+  const signed = 'host;x-amz-content-sha256;x-amz-date';
+  const canonical = ['GET', uri, '', headers, signed, EMPTY_SHA256].join('\n');
+  const scope = `${day}/auto/s3/aws4_request`;
+  const toSign = ['AWS4-HMAC-SHA256', stamp, scope,
+                  crypto.createHash('sha256').update(canonical).digest('hex')].join('\n');
+  let k = hmac('AWS4' + R2.secret, day);
+  k = hmac(k, 'auto'); k = hmac(k, 's3'); k = hmac(k, 'aws4_request');
+  const signature = crypto.createHmac('sha256', k).update(toSign).digest('hex');
+  return {
+    url: `https://${host}${uri}`,
+    headers: {
+      'x-amz-date': stamp,
+      'x-amz-content-sha256': EMPTY_SHA256,
+      Authorization: `AWS4-HMAC-SHA256 Credential=${R2.key}/${scope}, SignedHeaders=${signed}, Signature=${signature}`
+    }
+  };
+}
+
+/* '3d-models/foo.glb' -> '3d-models/web/foo.glb'. The bake script writes the
+   web version beside the master under exactly this name, so the mapping is a
+   rule rather than a second column to keep in step. */
+function webKeyFor(objectKey) {
+  const i = objectKey.lastIndexOf('/');
+  return i < 0 ? 'web/' + objectKey : objectKey.slice(0, i) + '/web/' + objectKey.slice(i + 1);
+}
+
+const findNookModelStmt = db.prepare('SELECT * FROM nook_models WHERE slug = ?');
+const listNookModelsStmt = db.prepare(
+  'SELECT * FROM nook_models ORDER BY sort_order ASC, name COLLATE NOCASE ASC'
+);
+const listPlacementsStmt = db.prepare(
+  `SELECT p.id, p.library, p.position, p.model_id, m.slug, m.name, m.aspect, m.glow,
+          m.master_bytes, m.web_bytes
+     FROM nook_placements p
+     JOIN nook_models m ON m.id = p.model_id
+    WHERE p.library = ?
+    ORDER BY p.position ASC, p.id ASC`
+);
+
+async function streamModel(res, objectKey, { immutable = true } = {}) {
+  /* An escape hatch for working on the app without R2 credentials: point
+     NOOK_MODELS_DIR at a folder laid out like the bucket and the models are
+     read off disk instead. Never used in the Worker build, which has the
+     binding, and never the deployed path here either. */
+  if (process.env.NOOK_MODELS_DIR) {
+    const fs = require('fs');
+    const safe = objectKey.split('/').filter((p) => p && p !== '..').join(path.sep);
+    const file = path.join(process.env.NOOK_MODELS_DIR, safe);
+    if (!fs.existsSync(file)) return res.status(404).json({ error: 'No such model file.' });
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Content-Length', String(fs.statSync(file).size));
+    return fs.createReadStream(file).pipe(res);
+  }
+  if (!R2_READY) {
+    return res.status(503).json({
+      error: 'Models are served from R2. Set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and ' +
+             'R2_SECRET_ACCESS_KEY (the Workers build uses its binding instead).'
+    });
+  }
+  let upstream;
+  try {
+    const signed = signedR2Url(objectKey);
+    upstream = await fetch(signed.url, { headers: signed.headers });
+  } catch (err) {
+    return res.status(502).json({ error: 'Could not reach the model store.' });
+  }
+  if (!upstream.ok) {
+    return res.status(upstream.status === 404 ? 404 : 502)
+      .json({ error: upstream.status === 404 ? 'No such model file.' : 'The model store refused.' });
+  }
+  res.setHeader('Content-Type', 'model/gltf-binary');
+  res.setHeader('Cache-Control', immutable
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=3600');
+  const len = upstream.headers.get('content-length');
+  if (len) res.setHeader('Content-Length', len);
+  const etag = upstream.headers.get('etag');
+  if (etag) res.setHeader('ETag', etag);
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  res.end(buf);
+}
+
+// The shelf version — about a megabyte, and what every nook on a shelf loads.
+app.get('/api/nooks/:slug/model.glb', async (req, res) => {
+  const model = findNookModelStmt.get(req.params.slug);
+  if (!model) return res.status(404).json({ error: 'No such nook.' });
+  await streamModel(res, webKeyFor(model.object_key));
+});
+
+// The master — sixty-odd megabytes, and only ever fetched when a nook is
+// opened full-size, which is the one view where the difference is visible.
+app.get('/api/nooks/:slug/master.glb', async (req, res) => {
+  const model = findNookModelStmt.get(req.params.slug);
+  if (!model) return res.status(404).json({ error: 'No such nook.' });
+  await streamModel(res, model.object_key);
+});
+
+app.get('/api/nooks', (req, res) => {
+  const library = cleanLibrary(req.query.library);
+  res.json({
+    library,
+    models: listNookModelsStmt.all(),
+    placements: listPlacementsStmt.all(library)
+  });
+});
+
+app.post('/api/nooks/placements', (req, res) => {
+  const library = cleanLibrary(req.body.library);
+  const slug = String(req.body.slug || '').trim();
+  const model = findNookModelStmt.get(slug);
+  if (!model) return res.status(400).json({ error: 'No such nook.' });
+  const position = Math.max(0, Math.round(Number(req.body.position) || 0));
+  const info = db.prepare(
+    'INSERT INTO nook_placements (library, model_id, position) VALUES (?, ?, ?)'
+  ).run(library, model.id, position);
+  res.json({ library, placements: listPlacementsStmt.all(library), id: info.lastInsertRowid });
+});
+
+app.post('/api/nooks/placements/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM nook_placements WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'No such placement.' });
+  const position = Math.max(0, Math.round(Number(req.body.position) || 0));
+  db.prepare('UPDATE nook_placements SET position = ? WHERE id = ?').run(position, row.id);
+  res.json({ library: row.library, placements: listPlacementsStmt.all(row.library) });
+});
+
+app.delete('/api/nooks/placements/:id', (req, res) => {
+  const row = db.prepare('SELECT * FROM nook_placements WHERE id = ?').get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'No such placement.' });
+  db.prepare('DELETE FROM nook_placements WHERE id = ?').run(row.id);
+  res.json({ library: row.library, placements: listPlacementsStmt.all(row.library) });
 });
 
 app.listen(PORT, () => {
