@@ -7,9 +7,15 @@
 
    Design notes worth keeping in mind if you change this:
 
-   * Nothing here is random. A book's spine thickness comes from its page
-     count, its height and binding cloth from a hash of its ISBN. The same
-     book therefore looks the same on every device and after every reload.
+   * Nothing here is random. A book is bound in the average colour of its own
+     cover art, and stands as tall as the volume really is when the lookup
+     knew its dimensions. Where those facts are missing the fallbacks are a
+     hash of the ISBN, not a random number, so the same book looks the same on
+     every device and after every reload. Thickness comes from the page count.
+   * The average cover colour is measured once, in the browser, and then
+     written back to the server, so it is measured once for the whole library
+     rather than once per page load. See measureCovers() at the foot of the
+     file and /api/books/:id/cover, which exists so the canvas is not tainted.
    * A shelf is filled, not laid out by CSS: books are packed onto a board
      until the board runs out of width, then a new shelf level is hung
      beneath the one above inside the same carcase.
@@ -26,8 +32,9 @@
 (function () {
   'use strict';
 
-  /* The six cloths a book can be bound in. Deliberately fixed rather than
-     themed — a book's binding does not change when the room does. */
+  /* The six cloths a book falls back to when it has no cover to take its
+     colour from. Deliberately fixed rather than themed — a book's binding
+     does not change when the room does. */
   var CLOTH = [
     ['#7a3227', '#2e120d'],
     ['#33513f', '#121d16'],
@@ -73,19 +80,82 @@
     return hash((book.isbn || '') + '|' + (book.title || '') + '|' + book.id);
   }
 
+  /* ------------------------------------------------- binding from a cover */
+
+  function hexOf(value) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(value == null ? '' : value).trim());
+    return m ? '#' + m[1].toLowerCase() : null;
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var l = (max + min) / 2, h = 0, s = 0;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0));
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return { h: h, s: s, l: l };
+  }
+
+  function hslToHex(h, s, l) {
+    function f(n) {
+      var k = (n + h * 12) % 12;
+      var a = s * Math.min(l, 1 - l);
+      var v = l - a * Math.max(-1, Math.min(Math.min(k - 3, 9 - k), 1));
+      return Math.round(Math.max(0, Math.min(1, v)) * 255);
+    }
+    return '#' + [f(0), f(8), f(4)].map(function (v) {
+      return ('0' + v.toString(16)).slice(-2);
+    }).join('');
+  }
+
+  /* A cover's average colour is usually far too pale, or too bright, to bind
+     a book in: a shelf of them would read as a row of pastel slabs. The hue
+     is kept and the lightness and saturation are pulled into the same band
+     the six cloths occupy, which is what makes a wall of real covers still
+     look like a wall of books. The second colour is the edge shadow. */
+  function bindingFrom(hex) {
+    var h = hexOf(hex);
+    if (!h) return null;
+    var r = parseInt(h.slice(1, 3), 16),
+        g = parseInt(h.slice(3, 5), 16),
+        b = parseInt(h.slice(5, 7), 16);
+    var c = rgbToHsl(r, g, b);
+    /* A grey or white cover has no hue to keep — inventing one would bind a
+       black-and-white photograph in pink. It stays grey, just darker. */
+    var s = c.s < 0.06 ? 0 : Math.min(0.58, Math.max(0.15, c.s));
+    var l = Math.min(0.40, Math.max(0.21, c.l));
+    return [
+      hslToHex(c.h, s, l),
+      hslToHex(c.h, Math.min(0.72, s + 0.1), Math.max(0.04, l * 0.34))
+    ];
+  }
+
   function clothOf(book) {
-    return CLOTH[seedOf(book) % CLOTH.length];
+    return bindingFrom(book && book.cover_color) || CLOTH[seedOf(book) % CLOTH.length];
   }
 
   /* Thickness follows the page count when we know it, so a doorstop looks
-     like a doorstop; height is arbitrary but stable. */
+     like a doorstop. Height follows the volume's real height when the lookup
+     reported dimensions — a picture book then stands over a paperback the way
+     it does in life — and otherwise falls back to a stable hash. */
+  var MIN_H = 132, MAX_H = 248, PX_PER_CM = 8.6;
+
   function geometry(book) {
     var seed = seedOf(book);
     var pages = Number(book.page_count) || 0;
     var w = pages
       ? Math.round(Math.min(42, Math.max(20, 18 + pages / 18)))
       : 22 + (seed % 17);
-    var h = 162 + ((seed >> 5) % 42);
+    var cm = Number(book.height_cm) || 0;
+    var h = cm >= 8 && cm <= 45
+      ? Math.round(Math.min(MAX_H, Math.max(MIN_H, cm * PX_PER_CM)))
+      : 162 + ((seed >> 5) % 42);
     return { w: w, h: h };
   }
 
@@ -99,36 +169,133 @@
     return clothOf(book)[0];
   }
 
+  function spineGradient(cloth) {
+    return 'linear-gradient(90deg,' + cloth[1] + ',' + cloth[0] + ' 24%,' +
+           cloth[0] + ' 74%,' + cloth[1] + ')';
+  }
+
+  /* ------------------------------------------------------ how it is bound */
+
+  /* Seven ways a book on this shelf can be bound. Which one a book gets comes
+     from its own hash, so a shelf has real variety in it and no two reloads
+     disagree. The look of each lives in style.css under `data-binding`.
+
+       banded    — antique leather worked over raised sewing hubs
+       panelled  — cloth with double gilt rules at head and tail
+       jacket    — a modern printed dust jacket
+       library   — buckram with a typed paper label and a call number
+       half      — half-leather: leather spine, marbled paper boards
+       paper     — a mass-market paperback, matte and creased
+       folio     — a tall ornate binding with several gilt panels           */
+  var BINDINGS = ['banded', 'panelled', 'jacket', 'library', 'half', 'paper', 'folio'];
+
+  /* The silk headband at the head and tail of a sewn spine. Two-tone, and off
+     the book's own seed so it isn't the same stripe forty times over. */
+  var HEADBANDS = [
+    ['#e0d2ad', '#8c4a3c'], ['#d9cfb4', '#2f4a3a'], ['#e6d9b6', '#2a3a58'],
+    ['#cfc3a2', '#5a3a6b'], ['#e2d6b2', '#7a3227'], ['#d5cbae', '#3c3c44'],
+    ['#efe2bd', '#1f3f44'], ['#c9bd9c', '#6b4a12']
+  ];
+
+  /* A ribbon place-marker, on the books that have one, showing at the head. */
+  var RIBBONS = ['#a8232b', '#2f4a3a', '#2a3a58', '#6b4a12', '#5a3a6b', '#7a3227'];
+
+  /* The little device a publisher blocks at the foot of a spine. */
+  var DEVICES = ['◆', '●', '❖', '❀', '✵', '✻'];
+
+  function bindingOf(book) {
+    return BINDINGS[(seedOf(book) >>> 7) % BINDINGS.length];
+  }
+
+  /* An author's surname is what goes on a spine, not the whole credit line. */
+  function surnameForSpine(authors) {
+    var first = String(authors || '').split(/,|;| and /)[0].trim();
+    if (!first) return '';
+    var parts = first.split(/\s+/);
+    return parts[parts.length - 1];
+  }
+
   /* ---------------------------------------------------------------- build */
 
   function buildBook(book, options) {
     var g = geometry(book);
     var cloth = clothOf(book);
+    var seed = seedOf(book);
+    var binding = bindingOf(book);
+    var band = HEADBANDS[(seed >>> 13) % HEADBANDS.length];
+    /* three to five raised bands, spaced to the height of this particular
+       book so a ridge never lands half off the end of the spine */
+    var hubs = 3 + ((seed >>> 17) % 3);
+
     var el = document.createElement('div');
     el.className = 'book-spine';
     if (book.status === 'checked_out' || Number(book.available_count) === 0) {
       el.classList.add('is-out');
     }
     el.dataset.id = book.id;
+    el.dataset.binding = binding;
     el.tabIndex = 0;
     el.style.setProperty('--w', g.w + 'px');
     el.style.setProperty('--h', g.h + 'px');
+    el.style.setProperty('--hub-gap', ((g.h - 32) / (hubs + 1)).toFixed(1) + 'px');
+    el.style.setProperty('--band-a', band[0]);
+    el.style.setProperty('--band-b', band[1]);
+    /* which way the light has faded the cloth, and how far along the spine */
+    el.style.setProperty('--sun', (14 + (seed >>> 21) % 40) + '%');
     el.title = (book.title || 'Untitled') + (book.authors ? ' — ' + book.authors : '');
 
-    var coverStyle = book.cover_url
-      ? 'background-image:url(\'' + esc(book.cover_url) + '\');background-size:cover;background-position:center'
-      : 'background:linear-gradient(150deg,' + cloth[0] + ',' + cloth[1] + ')';
+    /* Room for an author line and a publisher's device only on a spine wide
+       enough to carry them, and only where the title is short enough to spare
+       the space — the title always wins. A 20px paperback gets the title and
+       nothing else, which is exactly what a 20px paperback has. */
+    var roomy = g.w >= 27;
+    var sparesRoom = roomy && String(book.title || '').length <= 18;
+    var surname = sparesRoom ? surnameForSpine(book.authors) : '';
+    var author = surname
+      ? '<span class="byline">' + esc(surname) + '</span>'
+      : '';
+    var device = roomy && g.h > 170
+      ? '<i class="device">' + DEVICES[(seed >>> 3) % DEVICES.length] + '</i>'
+      : '';
+    /* about one book in three is keeping someone's place */
+    var ribbon = (seed % 3) === 0
+      ? '<i class="ribbon" style="background:' + RIBBONS[(seed >>> 9) % RIBBONS.length] + '"></i>'
+      : '';
+
+    /* A book with no jacket art is not a blank rectangle: it is a plain cloth
+       board with its title and author printed on it, which is what a book
+       without a jacket actually looks like. */
+    var coverOpen = book.cover_url
+      ? '<div class="cover has-art" style="background-image:url(\'' + esc(book.cover_url) +
+        '\');background-size:cover;background-position:center">'
+      : '<div class="cover is-blank" style="background:linear-gradient(150deg,' + cloth[0] + ',' + cloth[1] + ')">' +
+        '<span class="plate">' +
+          '<b>' + esc(book.title || 'Untitled') + '</b>' +
+          '<i>' + esc(book.authors || '') + '</i>' +
+        '</span>' +
+        '<i class="boardrule"></i>';
 
     var removeBtn = options && options.removable === false
       ? ''
-      : '<button class="remove" type="button" title="Remove from library" data-id="' + esc(book.id) + '">\u2715</button>';
+      : '<button class="remove" type="button" title="Remove from library" data-id="' + esc(book.id) + '">✕</button>';
 
     el.innerHTML =
       '<div class="vol">' +
-        '<div class="spine" style="background:linear-gradient(90deg,' + cloth[1] + ',' + cloth[0] + ' 24%,' + cloth[0] + ' 74%,' + cloth[1] + ')">' +
-          '<span>' + esc(book.title || 'Untitled') + '</span>' +
+        ribbon +
+        '<div class="spine' + (author ? ' with-byline' : '') + '" style="background:' + spineGradient(cloth) + '">' +
+          '<i class="grain"></i>' +
+          '<i class="sunning"></i>' +
+          '<i class="hubs"></i>' +
+          '<i class="rules"></i><i class="rules tail"></i>' +
+          '<i class="marble"></i>' +
+          '<span class="title">' + esc(book.title || 'Untitled') + '</span>' +
+          author +
+          device +
+          '<i class="foot"></i>' +
+          '<i class="bumps"></i>' +
+          '<i class="wear"></i>' +
         '</div>' +
-        '<div class="cover" style="' + coverStyle + '">' + removeBtn + '</div>' +
+        coverOpen + removeBtn + '</div>' +
         '<div class="mark"><span class="tab">' +
           '<b>' + esc(book.title || 'Untitled') + '</b>' +
           '<i>' + esc(book.authors || 'Unknown author') + '</i>' +
@@ -167,11 +334,19 @@
   /* A long title on a short spine is set smaller rather than cut off — which
      is what a real binder does too. */
   function fitSpineType(root) {
-    root.querySelectorAll('.spine span').forEach(function (span) {
+    root.querySelectorAll('.spine .title').forEach(function (span) {
       for (var fs = 13; fs >= 9; fs -= 0.5) {
         span.style.fontSize = fs + 'px';
         if (span.scrollHeight <= span.clientHeight + 1) break;
       }
+    });
+    /* the author's name gives way before the title does */
+    root.querySelectorAll('.spine .byline').forEach(function (span) {
+      for (var fs = 9; fs >= 6.5; fs -= 0.5) {
+        span.style.fontSize = fs + 'px';
+        if (span.scrollHeight <= span.clientHeight + 1) break;
+      }
+      if (span.scrollHeight > span.clientHeight + 1) span.remove();
     });
   }
 
@@ -312,6 +487,120 @@
     container.replaceChildren(carcase);
     fitSpineType(container);
     cancelDrift(container);
+    measureCovers(books);
+  }
+
+  /* ------------------------------------------------ measuring the covers */
+
+  /* A book with a cover but no colour on record is measured once: the cover
+     is loaded back through our own origin (so reading the canvas is allowed),
+     averaged, written to the server, and the spines already on screen are
+     re-tinted in place rather than redrawn — redrawing would drop whichever
+     book the pointer is currently holding open.
+
+     Deliberately unhurried: a few at a time, and each book only ever once per
+     page. A failure is silent and simply leaves the book on its hash cloth. */
+  var COLOR_PARALLEL = 3;
+  var colorQueue = [];
+  var colorActive = 0;
+  var colorSeen = Object.create(null);
+
+  function measureCovers(books) {
+    if (!books || !books.length) return;
+    books.forEach(function (book) {
+      if (!book || !book.cover_url || hexOf(book.cover_color)) return;
+      if (colorSeen[book.id]) return;
+      colorSeen[book.id] = true;
+      colorQueue.push(book);
+    });
+    pumpColorQueue();
+  }
+
+  function pumpColorQueue() {
+    while (colorActive < COLOR_PARALLEL && colorQueue.length) {
+      colorActive++;
+      measureOne(colorQueue.shift(), function () {
+        colorActive--;
+        pumpColorQueue();
+      });
+    }
+  }
+
+  function measureOne(book, done) {
+    var img = new Image();
+    var settled = false;
+    function finish(hex) {
+      if (settled) return;
+      settled = true;
+      if (hex) applyMeasuredColor(book, hex);
+      done();
+    }
+    img.onload = function () { finish(averageOf(img)); };
+    img.onerror = function () { finish(null); };
+    /* A cover pasted in as a data: URL is already ours and reads straight off
+       the canvas; a remote one comes back through our own origin. */
+    img.src = /^data:image\//i.test(book.cover_url)
+      ? book.cover_url
+      : '/api/books/' + encodeURIComponent(book.id) + '/cover';
+  }
+
+  /* The paper margin round a cover is usually white and would wash the
+     average out, so near-white and near-black pixels are left out — unless
+     that leaves almost nothing, in which case the plain average is honest.
+     Channels are averaged in square, which is what keeps a red-and-blue cover
+     from coming out grey. */
+  function averageOf(img) {
+    try {
+      var W = 32, H = 48;
+      var canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      var ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, W, H);
+      var data = ctx.getImageData(0, 0, W, H).data;
+      var sums = [0, 0, 0], kept = 0;
+      var all = [0, 0, 0], total = 0;
+      for (var i = 0; i < data.length; i += 4) {
+        var r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        if (a < 128) continue;
+        all[0] += r * r; all[1] += g * g; all[2] += b * b;
+        total++;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mn > 232 || mx < 18) continue;
+        sums[0] += r * r; sums[1] += g * g; sums[2] += b * b;
+        kept++;
+      }
+      if (!total) return null;
+      var use = kept >= total * 0.12 ? sums : all;
+      var n = kept >= total * 0.12 ? kept : total;
+      return '#' + use.map(function (sq) {
+        var v = Math.round(Math.sqrt(sq / n));
+        return ('0' + Math.max(0, Math.min(255, v)).toString(16)).slice(-2);
+      }).join('');
+    } catch (err) {
+      return null;   // a tainted canvas, or no 2d context
+    }
+  }
+
+  function applyMeasuredColor(book, hex) {
+    book.cover_color = hex;
+    var cloth = bindingFrom(hex);
+    if (!cloth) return;
+    var id = String(book.id);
+    document.querySelectorAll('.book-spine').forEach(function (el) {
+      if (el.dataset.id !== id) return;
+      var sp = el.querySelector('.spine');
+      if (sp) sp.style.background = spineGradient(cloth);
+    });
+    document.querySelectorAll('.mini-spine').forEach(function (el) {
+      if (el.dataset.id === id) el.style.background = cloth[0];
+    });
+    fetch('/api/books/' + encodeURIComponent(book.id) + '/cover-color', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ color: hex })
+    }).catch(function () { /* the colour still shows this session */ });
   }
 
   /* A miniature of a spine, for the little bookcases that stand in for a
@@ -321,7 +610,8 @@
     var g = geometry(book);
     return {
       w: Math.max(5, Math.round(g.w * 0.34)),
-      h: Math.round(g.h * 0.42),
+      /* capped: a real shelf can take a 25cm atlas, a thumbnail case can't */
+      h: Math.min(88, Math.round(g.h * 0.42)),
       color: clothOf(book)[0]
     };
   }

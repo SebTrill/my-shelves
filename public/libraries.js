@@ -35,7 +35,7 @@ function miniSpines(lib) {
       const g = window.Bookcase
         ? window.Bookcase.miniSpine(b)
         : { w: 8, h: 60, color: 'var(--wood)' };
-      return `<i style="width:${g.w}px;height:${g.h}px;background:${g.color}"></i>`;
+      return `<i class="mini-spine" data-id="${b.id}" style="width:${g.w}px;height:${g.h}px;background:${g.color}"></i>`;
     })
     .join('');
 }

@@ -55,7 +55,9 @@ function showToast(message, type = 'info', { title = '', duration = 6000 } = {})
 // options. A tiny inline script in <head> already applies the saved theme
 // before first paint to avoid a flash of the wrong colors). ----------
 const THEMES = [
-  { id: 'original', label: 'Original', swatch: '#af6852' },
+  // The light theme reads as paper, so its swatch is paper. The ring every
+  // swatch already carries is what keeps a white dot visible on a light panel.
+  { id: 'original', label: 'Light', swatch: '#ffffff' },
   { id: 'dark', label: 'Dark', swatch: '#242427' },
   { id: 'pink', label: 'Pink', swatch: '#fbb1bd' },
   { id: 'light-blue', label: 'Light Blue', swatch: '#5da0cf' },

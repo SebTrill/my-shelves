@@ -19,6 +19,87 @@ habits). The Library page has two tabs of its own — **All Books** and
 **Bookshelves** — and each bookshelf also has its own page for browsing
 just that shelf.
 
+## What's new in 3.4 — seven bindings
+
+A spine is now bound in one of **seven** ways, picked from the book's own hash:
+antique leather over raised hubs with a sunken gilt panel; cloth with double
+gilt rules; a printed dust jacket; library buckram with a typed label and call
+number; **half-leather** with marbled paper boards showing at the hinge; a
+**mass-market paperback** with read-creases down the spine and no headbands;
+and a tall **folio** worked in gilt panels, set in Garamond.
+
+On top of that, every spine carries a two-tone silk headband at head and tail,
+a cloth weave, the band where the light has faded it, bumped corners and wear
+down both edges. Where the spine is wide enough and the title short enough, the
+**author's surname** is let down below the title and a small **publisher's
+device** is blocked at the foot — the title always wins the space, and the
+surname shrinks or drops rather than crowding it. About one book in three shows
+a **ribbon place-marker** at the head.
+
+## What's new in 3.3 — bindings, ruled fields, deeper paper
+
+**The books look like books.** A spine is now bound in one of four ways, picked
+from the book's own hash: antique leather over raised bands with a sunken gilt
+panel; cloth with gilt rules at head and tail; a modern printed jacket; or a
+library buckram with a typed paper label and a call-number sticker at the foot.
+Every spine carries a two-tone silk headband at head and tail, a fine cloth
+weave and wear down both edges. A book with no jacket art no longer opens as a
+blank rectangle — its title and author are blocked on the cloth board inside a
+ruled plate, which is what an unjacketed book actually looks like.
+
+**The detail sheet writes on a line.** Genre, fiction/nonfiction, Lexile, grade
+level and the tag field are ruled fields now rather than boxes — the same
+gesture the find field on every page already uses.
+
+**A real bug behind that.** Eight `<input>` elements in the app were written
+without a `type` attribute, and the stylesheet matched `input[type="text"]`,
+which does not match them. The genre and tag boxes, the new-shelf name and the
+whole write-it-by-hand form were all being drawn as bare white browser
+defaults. Fixed at the selector.
+
+**Light is deeper again** — the page is a good way down from white now, with
+the panels a shade above it so they still read as raised. The ink is unchanged,
+so every step lowers contrast rather than raising it.
+
+## What's new in 3.2 — real bindings, and the bell
+
+**A book is bound in its own cover's colour.** The first time a book with a
+cover is drawn on a shelf, the browser measures the average colour of that
+cover and the answer is kept on the book, so it is measured once for the whole
+library rather than once per visit. The colour is pulled into the same range
+the six binding cloths occupy, so a wall of real covers still reads as a wall
+of books rather than a row of pastel slabs. A book with no cover keeps its
+cloth, picked from its own ISBN as before.
+
+**A book stands as tall as it really is.** Google Books and Open Library both
+report physical dimensions for many titles; where they do, the spine is drawn
+to that height, so a picture book stands over a mass-market paperback the way
+it does on a real shelf. Books with no measurement keep the stable-hash height.
+
+**Class hours.** A school lends a book for a period, not for a day. The ⚙ in
+the corner of the Check Out screen sets when each of the seven periods ends,
+and a temporary loan can then be made "back by 3rd hour" instead of by clock
+time. The loan records which hour was chosen; the server resolves it to a time
+at checkout, so correcting a bell schedule later never rewrites loans that
+already happened.
+
+**Two themes re-cut.** Light is deeper than it was and now carries a second
+colour — a verdigris green on the ornaments, labels and links — without raising
+the contrast anywhere. Dark is accented in pewter instead of gold. The light
+theme's swatch in the theme picker is now paper-white, so it reads as what it
+is. No themes were added or removed.
+
+**Fixes.** The cover of an open book is now clickable, so picking a spine on
+the Check Out page lends the book you were looking at instead of falling
+through to the shelf behind it, and the lending slip scrolls itself into view.
+The barcode field on the Add a Book bench starts its caret at the left. The
+Reading Stats tiles have room between them and the date filter. Three
+stylesheet tokens that no longer existed (`--surface`, `--muted`, `--danger`)
+were left pointing at nothing by the 3.1 rewrite and are repointed — the
+lending slip had lost its background to one of them.
+
+Two migrations to apply: `0005_spine_detail.sql` and `0006_class_hours.sql`.
+
 ## What's new in 3.1 — the reading room
 
 3.1 replaces the interface outright. The old panels, banner and folder tabs are
