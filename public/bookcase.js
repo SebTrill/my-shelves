@@ -53,6 +53,7 @@
   var PAD_LEFT = 18;
   var PAD_RIGHT = 14;
   var PILASTER = 22;
+  var MIN_NOOK_H = 96;   // below this a nook is not worth drawing at all
 
   function hash(str) {
     var h = 2166136261;
@@ -307,6 +308,57 @@
 
   /* Pack books onto boards: a board takes as many spines as its width allows
      before the next board is hung beneath it. */
+  /* ------------------------------------------------------------ the nooks */
+
+  /* A nook is furniture standing in the run of books, and it is packed here
+     with them rather than dropped in afterwards — which is the whole reason
+     the books shuffle along to make room and the ones that fall off the end
+     drop to the board below, exactly as they do when a book is added.
+
+     A placement carries a *position in the book order*, not a board and a
+     slot: the boards are drawn, not stored, and how many there are changes
+     with the width of the window. Inserting at that index is therefore the
+     only thing that survives a resize.
+
+     A nook wider than the board is stood down to fit rather than thrown out —
+     it keeps its proportions and loses height, which on a phone is the
+     difference between a small shop front and no shop front at all. Only one
+     too small to be worth drawing at that point is left out and reported.
+
+     bookcase.js knows nothing about how a nook is drawn. options.buildNook
+     hands back an element with a --w on it; everything past that is the
+     caller's business. With no buildNook there are simply no nooks, which is
+     what the home page and the little library cases want. */
+  function withNooks(elements, avail, options) {
+    var nooks = options.nooks;
+    if (!nooks || !nooks.length || typeof options.buildNook !== 'function') return elements;
+
+    var placed = [], refused = [];
+    nooks.forEach(function (nook) {
+      var el = options.buildNook(nook);
+      if (!el) return;
+      var w = parseFloat(el.style.getPropertyValue('--w')) || 0;
+      var h = parseFloat(el.style.getPropertyValue('--h')) || w;
+      if (w > avail) {
+        var k = avail / w;
+        if (h * k < MIN_NOOK_H) { refused.push(nook); return; }
+        el.style.setProperty('--w', Math.floor(avail) + 'px');
+        el.style.setProperty('--h', Math.round(h * k) + 'px');
+      }
+      placed.push({ at: Math.max(0, Math.min(elements.length, Number(nook.position) || 0)), el: el });
+    });
+    if (refused.length && typeof options.onNookRefused === 'function') {
+      refused.forEach(options.onNookRefused);
+    }
+    if (!placed.length) return elements;
+
+    /* Back to front, so an earlier insertion cannot shift a later index. */
+    placed.sort(function (a, b) { return b.at - a.at; });
+    var out = elements.slice();
+    placed.forEach(function (p) { out.splice(p.at, 0, p.el); });
+    return out;
+  }
+
   function packShelves(elements, avail) {
     var rows = [];
     var cur = [];
@@ -464,6 +516,7 @@
 
     var avail = Math.max(150, width - PILASTER * 2 - PAD_LEFT - PAD_RIGHT - CLEARANCE);
     var elements = books.map(function (b) { return buildBook(b, options); });
+    elements = withNooks(elements, avail, options);
     var lines = packShelves(elements, avail);
 
     var carcase = div('bookcase');

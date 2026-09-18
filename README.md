@@ -19,6 +19,100 @@ habits). The Library page has two tabs of its own — **All Books** and
 **Bookshelves** — and each bookshelf also has its own page for browsing
 just that shelf.
 
+## What's new in 3.5 — book nooks
+
+**There are nooks on the shelf now.** A book nook is a lit diorama that stands
+in the run of books — a shop front, an alley, a greenhouse, a reading car —
+and unlike everything else on this shelf it is not drawn in CSS. It is a real
+3D model, loaded and rendered on a transparent WebGL layer over the page.
+
+**The shelf itself did not change.** Every spine is the same DOM element it was
+in 3.4, drawn in the same CSS, selectable and tab-focusable. A nook is a plain
+`div` packed into the row by width exactly like a book; the model is lined up
+to that div's bounding rectangle to the pixel, so it scrolls and reflows with
+the shelf and never drifts. If WebGL is unavailable the slot simply stays
+empty and nothing else about the page is affected.
+
+**Flat until you touch it.** At rest a nook sits pushed back so its facade
+lands in the plane of the page and the whole depth of the diorama lies behind
+the shelf — it reads as part of the flat shelf. Hovering brings it forward,
+turns it toward the pointer, and lights the inside. The lamp is in whichever
+nook you are in, and only that one. Switching theme re-lights the models
+rather than tinting them. `prefers-reduced-motion` keeps the lighting and
+drops the movement.
+
+**Each nook has its own camera.** One camera for the whole page means a nook
+off to the side is genuinely seen from the side — it reads as leaning even
+though it is standing square, which looks wrong next to a flat shelf. So the
+canvas is drawn one nook at a time, into a box around that nook, with the
+camera moved to sit dead in front of it.
+
+**Click one and it opens full size**, and *that* is when the original model is
+fetched — sixty-odd megabytes, with a progress bar, once per session. Drag to
+turn it. On the shelf a nook is 150 px wide and a one-megabyte bake is
+indistinguishable from the original; opened, it is not, so both exist.
+
+**Where nooks live.** Press **Nooks** on a library page and the drawer opens.
+Drag one onto a shelf: the books shuffle along to make room and any that fall
+off the end drop to the board below, exactly as they do when a book is added.
+Hover a placed nook for the ✕. A nook wider than the board is stood down to
+fit rather than thrown out.
+
+A nook is pinned to a **place in the book order**, not to a board and a slot —
+the boards are drawn, not stored, and how many there are changes with the
+width of the window. That means a nook keeps its place across a resize. It
+also means nooks are hidden while the list is searched, filtered, grouped or
+sorted away from the default, because "twelfth from the front" stops meaning
+anything once half the books are missing. Clear the filter and they come back.
+
+The nook *catalogue* is global — a model you own is available in every library
+— while a *placement* belongs to one library.
+
+### The models are not in this repo
+
+They live in R2, and the bucket stays private: the only way out of it is
+`/api/nooks/:slug/model.glb`, so the originals cannot be hot-linked. Two
+objects exist per nook, and the second is written from the first:
+
+    3d-models/<name>.glb          the master you uploaded
+    3d-models/web/<name>.glb      the shelf version, ~1 MB
+
+```bash
+npm run nooks:bake                 # bake anything missing
+npm run nooks:bake -- --force --tris 90000 --tex 2048
+```
+
+`tools/bake-nooks.mjs` pulls each master out of the bucket with `wrangler`,
+decimates it, compresses the textures, and writes the result back beside it.
+It authenticates as you — there are no keys in the repo. Add a ninth nook by
+uploading the master and running it; it prints the one line of SQL to add.
+
+**Why the masters cannot be used on the shelf**, measured on four nooks:
+
+| | masters | baked |
+|---|---|---|
+| downloaded | 240 MB | 2.5 MB |
+| triangles | 7,500,000 | 120,000 |
+| video memory | ~1.2 GB | ~50 MB |
+
+The weight is textures — three 4096² maps per model, held uncompressed by the
+GPU, so 7 MB on disk becomes 64 MB in memory. Eight nooks resident would be
+1.9 GB of texture alone. That is why the shelf draws the bake and the opened
+view fetches the master.
+
+### Deploying 3.5
+
+```bash
+npx wrangler d1 migrations apply DB --remote     # 0007_nooks.sql
+npx wrangler deploy
+```
+
+`wrangler.jsonc` gains an `r2_buckets` binding named `MODELS`. On a plain VPS
+there is no binding, so `server.js` signs its own request to R2's S3 endpoint
+— set `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. To work
+on the app without any of that, point `NOOK_MODELS_DIR` at a folder laid out
+like the bucket and the models are read off disk.
+
 ## What's new in 3.4 — seven bindings
 
 A spine is now bound in one of **seven** ways, picked from the book's own hash:

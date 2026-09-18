@@ -57,6 +57,7 @@
       <div class="find">
         <input id="search" type="search" placeholder="Find a title, author, or ISBN…" />
         <button class="pill" id="refine-btn" type="button">Refine</button>
+        <button class="pill" id="nook-btn" type="button" aria-pressed="false" title="Put book nooks on the shelf">Nooks</button>
         <button class="pill" id="select-mode-btn" type="button">Select</button>
         <div class="segmented view-switch" id="view-switch"></div>
         <button class="pill" id="export-xlsx-btn" type="button" title="Download this library as an Excel spreadsheet">Export</button>
@@ -538,7 +539,14 @@
 <script src="/common.js"></script>
 <script src="/vendor-chart.min.js"></script>
 <script src="/bookcase.js"></script>
+<script src="/vendor-three.min.js"></script>
+<script src="/nooks.js"></script>
 <script src="/book-ui.js"></script>
+<div class="nook-drawer" id="nook-drawer" hidden>
+  <h3>Book nooks <button id="nook-drawer-toggle" type="button" title="Collapse">&#9662;</button></h3>
+  <div class="nook-drawer-body" id="nook-drawer-body"></div>
+  <p class="nook-drawer-tip">Drag one onto a shelf. The books shuffle along to make room. Hover a placed nook for the &#10005;, or click it to open it full size.</p>
+</div>
 <script src="/library.js"></script>
 </body>
 </html>

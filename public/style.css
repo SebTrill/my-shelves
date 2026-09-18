@@ -2628,3 +2628,265 @@ body.select-mode .card:has(.card-select-box:checked) { outline: 2px solid var(--
 .inline-add-form.ruled-add { align-items: flex-end; gap: 14px; }
 .inline-add-form.ruled-add .ruled-field { flex: 1 1 220px; }
 .inline-add-form.ruled-add button { margin-bottom: 2px; }
+
+/* ===========================================================================
+   Book nooks
+   ---------------------------------------------------------------------------
+   A nook is a div packed into the row by width exactly like a book. This
+   element is the whole of the nook as far as layout, the pointer and the
+   keyboard are concerned; what you see standing in it is drawn on one
+   transparent WebGL canvas over the page. See public/nooks.js.
+   =========================================================================== */
+
+.nook-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.nook-slot {
+  position: relative;
+  flex: none;
+  width: var(--w, 150px);
+  height: var(--h, 244px);
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+/* the shadow the nook casts on the board it stands on */
+.nook-slot::after {
+  content: "";
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  bottom: -6px;
+  height: 14px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(0, 0, 0, 0.85), transparent 72%);
+  opacity: 0.6;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.nook-slot.is-lifted::after { transform: scaleX(1.06) translateY(3px); opacity: 0.75; }
+.nook-slot:focus-visible { outline: 2px solid var(--brass-lit); outline-offset: 3px; }
+
+/* While the model is still coming down the wire the slot holds its own place
+   rather than collapsing, so nothing on the shelf jumps when it lands. */
+.nook-slot:not(.is-loaded)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px dashed color-mix(in srgb, var(--brass) 45%, transparent);
+  border-radius: 2px;
+  background: linear-gradient(180deg,
+    rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0.32));
+}
+.nook-slot.is-missing::before { border-style: dotted; opacity: 0.5; }
+
+/* the little brass plate, the way a museum labels a case */
+.nook-plate {
+  position: absolute;
+  left: 50%;
+  top: -17px;
+  transform: translateX(-50%);
+  z-index: 2;
+  white-space: nowrap;
+  font: 600 8.5px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--on-brass);
+  background: linear-gradient(180deg, var(--brass-lit), var(--brass));
+  padding: 3px 7px;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  pointer-events: none;
+}
+.nook-slot:hover .nook-plate,
+.nook-slot:focus-visible .nook-plate { opacity: 1; }
+
+/* hover-only ✕ — never in the way until you reach for it */
+.nook-x {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  z-index: 3;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--rust) 60%, #000);
+  background: var(--rust);
+  color: #fff;
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  opacity: 0;
+  transform: scale(0.7);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.nook-slot:hover .nook-x,
+.nook-slot:focus-within .nook-x { opacity: 1; transform: scale(1); pointer-events: auto; }
+.nook-x:hover { filter: brightness(1.18); }
+
+/* ---------- the drawer ---------- */
+
+.nook-drawer {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: 258px;
+  background: var(--room-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 22px 44px -14px var(--scrim);
+  overflow: hidden;
+}
+.nook-drawer[hidden] { display: none; }
+.nook-drawer h3 {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--warm-dim);
+  background: var(--room-lift);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nook-drawer h3 button {
+  border: 0;
+  background: none;
+  color: var(--warm-dim);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+.nook-drawer-body {
+  padding: 9px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 44vh;
+  overflow: auto;
+}
+.nook-drawer.closed .nook-drawer-body,
+.nook-drawer.closed .nook-drawer-tip { display: none; }
+.nook-drawer-tip {
+  margin: 0;
+  padding: 0 11px 9px;
+  font-size: 10px;
+  color: var(--warm-mute);
+  line-height: 1.4;
+}
+.nook-chip {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--room);
+  padding: 7px 5px;
+  cursor: grab;
+  text-align: center;
+  user-select: none;
+  font: 600 10px/1.3 ui-sans-serif, system-ui, sans-serif;
+  color: var(--warm-dim);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+.nook-chip:hover { border-color: var(--brass); color: var(--warm); transform: translateY(-1px); }
+.nook-chip b { display: block; font-weight: 600; }
+.nook-chip i { display: block; font-style: normal; color: var(--warm-mute); font-size: 9px; margin-top: 2px; }
+
+.nook-ghost {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: var(--brass);
+  color: var(--on-brass);
+  font: 600 10px/1 ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transform: translate(-50%, -150%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+}
+.nook-caret {
+  position: fixed;
+  z-index: 55;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--good);
+  pointer-events: none;
+  box-shadow: 0 0 8px var(--good);
+}
+.bookcase .row.nook-drop { outline: 2px dashed var(--good); outline-offset: -4px; }
+
+/* ---------- a nook opened full size ---------- */
+
+.nook-viewer { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; }
+.nook-viewer-scrim { position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(3px); }
+.nook-viewer-stage {
+  position: relative;
+  width: min(86vw, 620px);
+  height: min(84vh, 940px);
+  touch-action: none;
+  cursor: grab;
+}
+.nook-viewer-stage:active { cursor: grabbing; }
+.nook-viewer-stage canvas { width: 100%; height: 100%; display: block; }
+.nook-viewer-head {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  background: var(--room-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 7px 8px 7px 14px;
+  box-shadow: 0 10px 26px -10px rgba(0, 0, 0, 0.6);
+}
+.nook-viewer-head b { font-size: 13px; color: var(--warm); }
+.nook-viewer-head span { font-size: 10.5px; color: var(--warm-mute); letter-spacing: 0.06em; text-transform: uppercase; }
+.nook-viewer-close {
+  border: 0; background: none; color: var(--warm-dim);
+  font-size: 14px; line-height: 1; cursor: pointer; padding: 2px 6px;
+}
+.nook-viewer-close:hover { color: var(--warm); }
+.nook-viewer-bar {
+  position: absolute;
+  left: 50%; bottom: 44px; transform: translateX(-50%);
+  width: 220px; height: 3px; border-radius: 2px;
+  background: color-mix(in srgb, var(--warm) 22%, transparent);
+  opacity: 0; transition: opacity 0.25s ease;
+}
+.nook-viewer-bar.on { opacity: 1; }
+.nook-viewer-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--brass-lit); transition: width 0.2s linear; }
+.nook-viewer-note {
+  position: absolute;
+  left: 50%; bottom: 20px; transform: translateX(-50%);
+  font-size: 11px; color: var(--room);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+body.nook-viewing { overflow: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nook-slot::after, .nook-plate, .nook-x { transition: none; }
+}
+
+@media (max-width: 640px) {
+  .nook-drawer { right: 8px; left: 8px; width: auto; }
+  .nook-viewer-stage { width: 94vw; }
+}

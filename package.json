@@ -1,6 +1,6 @@
 {
   "name": "my-shelves",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Scan book barcodes (camera or USB/Bluetooth scanner) to build a personal library.",
   "main": "server.js",
   "type": "commonjs",
@@ -9,7 +9,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "nooks:bake": "node tools/bake-nooks.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
@@ -18,6 +19,11 @@
     "html5-qrcode": "^2.3.8"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.0",
+    "@gltf-transform/extensions": "^4.5.0",
+    "@gltf-transform/functions": "^4.5.0",
+    "meshoptimizer": "^0.25.0",
+    "sharp": "^0.34.0",
     "wrangler": "^4.123.0"
   }
 }

@@ -21,6 +21,16 @@
     "binding": "ASSETS"
   },
  
+  // The nook models live in R2, not in the repo — see tools/bake-nooks.mjs.
+  // The bucket stays private: nothing is served from it except through
+  // /api/nooks/:slug/model.glb, so the masters can never be hot-linked.
+  "r2_buckets": [
+    {
+      "binding": "MODELS",
+      "bucket_name": "shelves-photos"
+    }
+  ],
+
   // D1 database binding.
   "d1_databases": [
     {
