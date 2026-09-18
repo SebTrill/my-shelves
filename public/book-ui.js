@@ -107,7 +107,17 @@ function renderBookList(container, books, options = {}) {
     }
     const groups = groupBooks(list, options.groupBy, options.shelves);
     if (groups.length === 1 && !groups[0].label) {
-      window.Bookcase.render(container, list, { emptyText: empty, removable: options.removable !== false });
+      window.Bookcase.render(container, list, {
+        emptyText: empty,
+        removable: options.removable !== false,
+        // Nooks are pinned to a place in the book order, so they only mean
+        // anything on the whole, ungrouped run. Grouping or filtering the
+        // list moves every book past them, so they are left out rather than
+        // shown somewhere they were never put.
+        nooks: options.nooks,
+        buildNook: options.buildNook,
+        onNookRefused: options.onNookRefused
+      });
       return;
     }
     container.innerHTML = '';
