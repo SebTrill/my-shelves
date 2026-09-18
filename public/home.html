@@ -226,29 +226,36 @@
 
         <div class="modal-section">
           <div class="modal-section-label">Reading level</div>
-          <div class="reading-level-edit">
-            <label class="reading-level-field">
-              <span>Lexile</span>
+          <div class="ruled-row">
+            <label class="ruled-field">
+              <span class="cap">Lexile</span>
               <input id="modal-lexile-input" type="text" placeholder="e.g. 740L" autocomplete="off" maxlength="40" />
             </label>
-            <label class="reading-level-field">
-              <span>Grade level</span>
+            <label class="ruled-field">
+              <span class="cap">Grade level</span>
               <input id="modal-grade-input" type="text" placeholder="e.g. 5 or 4-6" autocomplete="off" maxlength="40" />
             </label>
             <button id="modal-reading-level-save" type="button">Save</button>
           </div>
         </div>
 
+        <!-- No section label here: the field caps below already say Genre,
+             and the sheet should not say it twice in a row. -->
         <div class="modal-section">
-          <div class="modal-section-label">Genre</div>
-          <div class="genre-edit-row">
-            <input id="modal-genre-input" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
-            <datalist id="genre-suggestions"></datalist>
-            <select id="modal-fiction-type">
-              <option value="Unknown">Fiction or nonfiction?</option>
-              <option value="Fiction">Fiction</option>
-              <option value="Nonfiction">Nonfiction</option>
-            </select>
+          <div class="ruled-row">
+            <label class="ruled-field">
+              <span class="cap">Genre</span>
+              <input id="modal-genre-input" type="text" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
+              <datalist id="genre-suggestions"></datalist>
+            </label>
+            <label class="ruled-field">
+              <span class="cap">Fiction or nonfiction</span>
+              <select id="modal-fiction-type">
+                <option value="Unknown">Not said</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Nonfiction">Nonfiction</option>
+              </select>
+            </label>
             <button id="modal-genre-save" type="button">Save</button>
           </div>
         </div>
@@ -256,9 +263,11 @@
         <div class="modal-section">
           <div class="modal-section-label">Tags</div>
           <div id="modal-tags" class="chip-list"></div>
-          <form id="modal-tag-form" class="inline-add-form">
-            <input id="modal-tag-input" placeholder="Add a tag…" autocomplete="off" list="tag-suggestions" />
-            <datalist id="tag-suggestions"></datalist>
+          <form id="modal-tag-form" class="inline-add-form ruled-add">
+            <label class="ruled-field">
+              <input id="modal-tag-input" type="text" placeholder="Add a tag, then press Enter…" autocomplete="off" list="tag-suggestions" />
+              <datalist id="tag-suggestions"></datalist>
+            </label>
             <button type="submit">Add</button>
           </form>
         </div>

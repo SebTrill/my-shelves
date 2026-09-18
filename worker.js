@@ -159,8 +159,8 @@ async function listLibrariesWithCounts() {
 // so unlike server.js's named-parameter insert, this one takes a plain
 // ordered array of values (see the two call sites below).
 const INSERT_BOOK_SQL = `
-  INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, description, cover_url, source, genre, fiction_type, library, categories, lexile, grade_level)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO books (isbn, title, authors, publisher, published_date, page_count, height_cm, description, cover_url, source, genre, fiction_type, library, categories, lexile, grade_level)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 const FIND_BY_ISBN_SQL = 'SELECT * FROM books WHERE isbn = ?';
 const FIND_BY_ID_SQL = 'SELECT * FROM books WHERE id = ?';
@@ -174,7 +174,7 @@ const CHECKOUT_SQL = `
 const CHECKIN_SQL = `
   UPDATE books
   SET status = 'available', borrower = NULL, checked_out_at = NULL, due_at = NULL,
-      due_time = NULL, checkout_kind = NULL
+      due_time = NULL, checkout_kind = NULL, class_hour = NULL
   WHERE id = ? AND status = 'checked_out'
 `;
 const SET_READING_STATUS_SQL = 'UPDATE books SET reading_status = ?, reading_started_at = ? WHERE id = ?';
@@ -195,8 +195,8 @@ const DELETE_SESSION_SQL = 'DELETE FROM reading_sessions WHERE id = ?';
 
 // Checkout / borrower history
 const INSERT_CHECKOUT_HISTORY_SQL = `
-  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time, due_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT INTO checkout_history (book_id, borrower, checked_out_at, returned_at, notes, rating, checkout_kind, due_time, due_at, class_hour)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 const OPEN_CHECKOUT_HISTORY_FOR_BOOK_SQL = `
   SELECT * FROM checkout_history WHERE book_id = ? AND returned_at IS NULL ORDER BY checked_out_at DESC LIMIT 1
@@ -295,6 +295,7 @@ async function hydrateBook(book) {
       due_at: h.due_at || null,
       due_time: h.due_time || null,
       checkout_kind: h.checkout_kind || 'standard',
+      class_hour: h.class_hour == null ? null : Number(h.class_hour),
     })),
     is_read: !!book.is_read,
     tags: await dbAll(TAGS_FOR_BOOK_SQL, book.id),
@@ -459,32 +460,67 @@ function suggestGradeLevel(categoryList) {
   return null;
 }
 
+// ---------- Physical dimensions ----------
+// Google Books reports dimensions as strings with a unit ("24.00 cm",
+// "9.50 inches"); Open Library gives one string for all three ("8.5 x 5.5 x
+// 0.9 inches", height first). Both are normalised to centimetres here, and
+// anything outside the range a real book occupies is dropped rather than
+// drawn — a bad number would put a spine through the shelf above.
+const CM_PER_UNIT = { cm: 1, centimeters: 1, centimetres: 1, mm: 0.1, millimeters: 0.1, in: 2.54, inch: 2.54, inches: 2.54, '"': 2.54 };
+
+function toCm(value, unit) {
+  const n = Number(value);
+  const factor = CM_PER_UNIT[String(unit || 'cm').toLowerCase()];
+  if (!Number.isFinite(n) || !factor) return null;
+  const cm = n * factor;
+  // A matchbook-sized miniature and an atlas are the practical extremes.
+  return cm >= 8 && cm <= 45 ? Math.round(cm * 10) / 10 : null;
+}
+
+// "24.00 cm" / "9.5 inches" / "240 mm"
+function parseDimensionCm(text) {
+  const m = /([\d.]+)\s*(cm|centimet(?:er|re)s?|mm|millimet(?:er|re)s?|in|inch|inches|")/i.exec(String(text || ''));
+  return m ? toCm(m[1], m[2]) : null;
+}
+
+// Open Library: "8.5 x 5.5 x 0.9 inches" — height is the first number.
+function parsePhysicalDimensionsCm(text) {
+  const s = String(text || '');
+  const nums = s.match(/[\d.]+/g);
+  if (!nums || !nums.length) return null;
+  const unit = /inch|"/i.test(s) ? 'inches' : /mm|millimet/i.test(s) ? 'mm' : 'cm';
+  return toCm(nums[0], unit);
+}
+
 // Open Library's `jscmd=data` response carries no description at all. The
 // synopsis lives on the WORK record, one hop further: /isbn/<isbn>.json gives
 // an edition whose `works[0].key` points at /works/<id>.json, which has it.
-// Only ever called on the fallback path, so it costs nothing in the common
-// case where Google Books answered.
-async function fetchOpenLibrarySynopsis(isbn) {
+// The same record also carries the volume's physical dimensions, so both come
+// back from one call. Only ever reached on the fallback path, so it costs
+// nothing in the common case where Google Books answered.
+const EMPTY_EDITION = { description: '', height_cm: null };
+async function fetchOpenLibraryEdition(isbn) {
   try {
     const edRes = await fetch(`https://openlibrary.org/isbn/${encodeURIComponent(isbn)}.json`);
-    if (!edRes.ok) return '';
+    if (!edRes.ok) return EMPTY_EDITION;
     const edition = await edRes.json();
+    const height_cm = parsePhysicalDimensionsCm(edition.physical_dimensions);
     const workKey = edition.works && edition.works[0] && edition.works[0].key;
-    if (!workKey) return '';
+    if (!workKey) return { description: '', height_cm };
 
     const workRes = await fetch(`https://openlibrary.org${workKey}.json`);
-    if (!workRes.ok) return '';
+    if (!workRes.ok) return { description: '', height_cm };
     const work = await workRes.json();
 
     // Open Library returns description either as a plain string or as
     // { type: '/type/text', value: '...' } — both shapes are common.
     const description = work.description;
-    if (typeof description === 'string') return description;
-    if (description && typeof description.value === 'string') return description.value;
-    return '';
+    if (typeof description === 'string') return { description, height_cm };
+    if (description && typeof description.value === 'string') return { description: description.value, height_cm };
+    return { description: '', height_cm };
   } catch (err) {
-    console.error('Open Library synopsis lookup failed:', err.message);
-    return '';
+    console.error('Open Library edition lookup failed:', err.message);
+    return EMPTY_EDITION;
   }
 }
 
@@ -688,6 +724,7 @@ async function lookupBook(isbn) {
   const { genre, fictionType } = deriveGenreFromCategories(cleanList, rawCategories);
 
   const pageCount = (primary && primary.page_count) || (secondary && secondary.page_count) || null;
+  const heightCm = (primary && primary.height_cm) || (secondary && secondary.height_cm) || null;
 
   return {
     title: pick('title') || 'Unknown title',
@@ -695,6 +732,7 @@ async function lookupBook(isbn) {
     publisher: pick('publisher'),
     published_date: pick('published_date'),
     page_count: pageCount,
+    height_cm: heightCm,
     description: pick('description'),
     cover_url: pick('cover_url'),
     source: google && openLibrary ? 'google-books+open-library' : primary.source,
@@ -722,6 +760,7 @@ async function lookupGoogleBooks(isbn) {
       publisher: v.publisher || '',
       published_date: v.publishedDate || '',
       page_count: v.pageCount || null,
+      height_cm: parseDimensionCm(v.dimensions && v.dimensions.height),
       // Google returns the synopsis as HTML; strip it to plain text.
       description: stripHtml(v.description || ''),
       cover_url: toHttps(bestCoverUrl(v.imageLinks, GOOGLE_COVER_KEYS)),
@@ -747,13 +786,15 @@ async function lookupOpenLibrary(isbn) {
     if (!entry) return null;
 
     const subjectNames = (entry.subjects || []).map((s) => s.name || s).filter(Boolean);
+    const edition = await fetchOpenLibraryEdition(isbn);
     return {
       title: entry.title || '',
       authors: (entry.authors || []).map((a) => a.name).join(', '),
       publisher: (entry.publishers || []).map((p) => p.name).join(', '),
       published_date: entry.publish_date || '',
       page_count: entry.number_of_pages || null,
-      description: await fetchOpenLibrarySynopsis(isbn),
+      height_cm: edition.height_cm,
+      description: edition.description,
       cover_url: toHttps(bestCoverUrl(entry.cover, OPEN_LIBRARY_COVER_KEYS)),
       source: 'open-library',
       rawCategories: subjectNames,
@@ -833,6 +874,7 @@ app.post('/api/scan', async (req, res) => {
     meta.publisher,
     meta.published_date,
     meta.page_count,
+    meta.height_cm || null,
     meta.description,
     meta.cover_url,
     meta.source,
@@ -926,6 +968,7 @@ app.post('/api/scan/batch', async (req, res) => {
         entry.publisher || '',
         entry.published_date || '',
         entry.page_count || null,
+        entry.height_cm || null,
         entry.description || '',
         entry.cover_url || '',
         entry.source || 'batch-scan',
@@ -976,6 +1019,7 @@ app.post('/api/books', async (req, res) => {
     req.body.publisher || '',
     req.body.published_date || '',
     req.body.page_count || null,
+    Number(req.body.height_cm) || null,
     req.body.description || '',
     req.body.cover_url || '',
     'manual',
@@ -1060,6 +1104,126 @@ app.get('/api/books', async (req, res) => {
   res.json(await listBooks({ q, status, shelfId, tag, genre, library, gradeLevel, lexileMin, lexileMax, sort }));
 });
 
+// ---------- Class hours ----------
+// A school library lends a book for one period: "back by the end of 3rd
+// hour". The schedule belongs to the library; a loan records only WHICH hour
+// was picked, and the server resolves that to a clock time at checkout — so
+// correcting a bell schedule later never rewrites loans that already happened.
+//
+// A library that has never been set up gets this default answered back, and
+// nothing is written until the user saves a schedule of their own.
+const CLASS_HOUR_COUNT = 7;
+const DEFAULT_CLASS_HOURS = ['08:50', '09:45', '10:40', '11:35', '12:55', '13:50', '14:45'];
+
+function defaultClassHours() {
+  return DEFAULT_CLASS_HOURS.map((ends_at, i) => ({ hour: i + 1, ends_at, configured: false }));
+}
+
+function cleanTimeOfDay(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim());
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${m[2]}`;
+}
+
+async function classHoursFor(library) {
+  const rows = await dbAll('SELECT hour, ends_at FROM class_hours WHERE library = ? ORDER BY hour', library);
+  const byHour = new Map((rows || []).map((r) => [Number(r.hour), r.ends_at]));
+  return defaultClassHours().map((d) => ({
+    hour: d.hour,
+    ends_at: byHour.get(d.hour) || d.ends_at,
+    configured: byHour.has(d.hour),
+  }));
+}
+
+app.get('/api/class-hours', async (req, res) => {
+  const library = await cleanLibrary(req.query.library);
+  // `defaults` travels with the answer so the settings panel's "restore
+  // defaults" button has no second copy of the schedule to fall out of step.
+  res.json({ library, hours: await classHoursFor(library), defaults: defaultClassHours() });
+});
+
+app.put('/api/class-hours', async (req, res) => {
+  const library = await cleanLibrary(req.body.library);
+  const incoming = Array.isArray(req.body.hours) ? req.body.hours : [];
+  const clean = [];
+  for (const row of incoming) {
+    const hour = Number(row && row.hour);
+    if (!Number.isInteger(hour) || hour < 1 || hour > CLASS_HOUR_COUNT) continue;
+    const endsAt = cleanTimeOfDay(row.ends_at);
+    if (!endsAt) return res.status(400).json({ error: `Hour ${hour} needs a time in HH:MM.` });
+    clean.push({ hour, ends_at: endsAt });
+  }
+  if (!clean.length) return res.status(400).json({ error: 'Nothing to save.' });
+  for (const row of clean) {
+    await dbRun(
+      `INSERT INTO class_hours (library, hour, ends_at) VALUES (?, ?, ?)
+       ON CONFLICT(library, hour) DO UPDATE SET ends_at = excluded.ends_at`,
+      library, row.hour, row.ends_at
+    );
+  }
+  res.json({ library, hours: await classHoursFor(library), defaults: defaultClassHours() });
+});
+
+// ---------- What a book looks like on the shelf ----------
+// The shelf view binds each book in the average colour of its cover, which it
+// reads off a canvas. A cross-origin image would taint that canvas, so the
+// cover is served back through our own origin here. The URL is never taken
+// from the request — it is read from the book's own row — so this cannot be
+// pointed anywhere the library does not already store.
+function isUnroutableHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  return (
+    h === 'localhost' || h === '::1' || h === '0.0.0.0' ||
+    /\.(local|internal|localdomain)$/.test(h) ||
+    /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h) ||
+    /^f[cd][0-9a-f]{2}:/.test(h)
+  );
+}
+
+app.get('/api/books/:id/cover', async (req, res) => {
+  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+  if (!book || !book.cover_url) return res.status(404).end();
+  let url;
+  try {
+    url = new URL(book.cover_url);
+  } catch (err) {
+    return res.status(400).end();
+  }
+  if (url.protocol !== 'https:' || isUnroutableHost(url.hostname)) return res.status(400).end();
+  try {
+    const upstream = await fetch(url.href);
+    if (!upstream.ok) return res.status(502).end();
+    const type = upstream.headers.get('content-type') || '';
+    if (!type.startsWith('image/')) return res.status(415).end();
+    const body = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', type);
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.send(body);
+  } catch (err) {
+    console.error('Cover fetch failed:', err.message);
+    res.status(502).end();
+  }
+});
+
+// The browser measured the cover once; the answer is kept so no other device
+// and no later visit has to measure it again.
+function normalizeHexColor(value) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(String(value || '').trim());
+  return m ? `#${m[1].toLowerCase()}` : null;
+}
+
+app.post('/api/books/:id/cover-color', async (req, res) => {
+  const color = normalizeHexColor(req.body && req.body.color);
+  if (!color) return res.status(400).json({ error: 'Not a colour.' });
+  const book = await dbGet(FIND_BY_ID_SQL, req.params.id);
+  if (!book) return res.status(404).json({ error: 'Not found' });
+  await dbRun('UPDATE books SET cover_color = ? WHERE id = ?', color, book.id);
+  res.json({ ok: true, color });
+});
+
 // Deleting with ?scope=copy removes ONE copy of a title you own several of;
 // anything else removes the title and all its copies. A title down to its last
 // copy is removed outright either way.
@@ -1105,16 +1269,31 @@ app.post('/api/books/:id/checkout', async (req, res) => {
   const kind = req.body.kind === 'temporary' ? 'temporary' : 'standard';
   let dueAt = (req.body.due_at || '').trim() || null;
   let dueTime = null;
+  let classHour = null;
 
   if (kind === 'temporary') {
-    dueTime = (req.body.due_time || '').trim();
-    if (!/^\d{2}:\d{2}$/.test(dueTime)) {
-      return res.status(400).json({ error: 'A return time (HH:MM) is required for a temporary checkout.' });
+    // A class hour is shorthand for a return time: the caller names the
+    // period, the server looks up when that period ends. This is the only
+    // place the schedule is consulted, so a loan is never left holding a time
+    // the schedule no longer agrees with.
+    const wanted = Number(req.body.class_hour);
+    if (Number.isInteger(wanted) && wanted >= 1 && wanted <= CLASS_HOUR_COUNT) {
+      const schedule = await classHoursFor(await cleanLibrary(book.library));
+      const match = schedule.find((h) => h.hour === wanted);
+      if (!match) return res.status(400).json({ error: `There is no ${wanted}th class hour.` });
+      classHour = wanted;
+      dueTime = match.ends_at;
+    } else {
+      dueTime = cleanTimeOfDay(req.body.due_time);
+    }
+    if (!dueTime) {
+      return res.status(400).json({ error: 'A return time (HH:MM) or a class hour is required for a temporary checkout.' });
     }
     dueAt = todayStr(); // temporary loans are always due back the same day
   }
 
   await dbRun(CHECKOUT_SQL, borrower, dueAt, dueTime, kind, req.params.id);
+  await dbRun('UPDATE books SET class_hour = ? WHERE id = ?', classHour, req.params.id);
   await dbRun(
     INSERT_CHECKOUT_HISTORY_SQL,
     req.params.id,
@@ -1125,7 +1304,8 @@ app.post('/api/books/:id/checkout', async (req, res) => {
     null,
     kind,
     dueTime,
-    dueAt
+    dueAt,
+    classHour
   );
   res.json({ book: await getBookOrNull(req.params.id) });
 });
@@ -1203,6 +1383,7 @@ app.post('/api/books/:id/checkout-history', async (req, res) => {
     notes,
     rating,
     'standard',
+    null,
     null,
     null
   );
@@ -1474,7 +1655,7 @@ app.get('/api/libraries', async (req, res) => {
   // fragile as libraries are added.
   try {
     const spines = await dbAll(
-      'SELECT id, isbn, title, page_count, library FROM books ORDER BY added_at DESC'
+      'SELECT id, isbn, title, page_count, height_cm, cover_color, library FROM books ORDER BY added_at DESC'
     );
     const byLibrary = new Map();
     for (const row of spines) {
@@ -1573,7 +1754,7 @@ app.get('/api/home-summary', async (req, res) => {
       )
     ).n;
     const spines = await dbAll(
-      'SELECT id, isbn, title, page_count FROM books WHERE library = ? ORDER BY added_at DESC LIMIT ?',
+      'SELECT id, isbn, title, page_count, height_cm, cover_color FROM books WHERE library = ? ORDER BY added_at DESC LIMIT ?',
       lib.slug,
       MINI_SPINES
     );

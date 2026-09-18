@@ -47,6 +47,9 @@
     <nav class="hub-tabs page-nav" id="checkout-hub-tabs">
       <a class="hub-tab-btn active" data-subtab="checkout" id="checkout-tab-checkout" role="button" tabindex="0">Check Out</a>
       <a class="hub-tab-btn" data-subtab="stats" id="checkout-tab-stats" role="button" tabindex="0">Borrower Stats</a>
+      <!-- The corner of the Check Out screen: the bell schedule lives here,
+           out of the way of lending but always one click from it. -->
+      <button class="hub-settings-btn" id="class-hours-btn" type="button" title="Set the time each class hour ends">⚙ Class hours</button>
     </nav>
 
     <div class="hub-tab-panel active" id="checkout-panel-checkout" data-subtab="checkout">
@@ -138,6 +141,28 @@
 
   <footer class="site-footer">Catalogued with care 🕮</footer>
 </main>
+
+<!-- The bell schedule. Times are per library, because one library may be a
+     classroom and another a house. Nothing is written until Save is pressed —
+     a library that has never been set up simply reads back the defaults. -->
+<div id="class-hours-modal" class="modal-overlay">
+  <div class="modal class-hours-modal">
+    <button class="modal-close" id="class-hours-close" type="button" title="Close">✕</button>
+    <div class="class-hours-body">
+      <h3>Class hours</h3>
+      <p class="hint">
+        When each period ends. A book lent “for 3rd hour” is due back at the time
+        set here, so correcting the schedule never rewrites loans already made.
+      </p>
+      <div class="class-hours-grid" id="class-hours-grid"></div>
+      <div class="acts">
+        <button id="class-hours-save" class="primary" type="button">Save schedule</button>
+        <button id="class-hours-reset" type="button">Restore defaults</button>
+      </div>
+      <div id="class-hours-status" class="modal-status"></div>
+    </div>
+  </div>
+</div>
 
 <div id="book-modal" class="modal-overlay">
   <div class="modal">
@@ -234,29 +259,36 @@
 
         <div class="modal-section">
           <div class="modal-section-label">Reading level</div>
-          <div class="reading-level-edit">
-            <label class="reading-level-field">
-              <span>Lexile</span>
+          <div class="ruled-row">
+            <label class="ruled-field">
+              <span class="cap">Lexile</span>
               <input id="modal-lexile-input" type="text" placeholder="e.g. 740L" autocomplete="off" maxlength="40" />
             </label>
-            <label class="reading-level-field">
-              <span>Grade level</span>
+            <label class="ruled-field">
+              <span class="cap">Grade level</span>
               <input id="modal-grade-input" type="text" placeholder="e.g. 5 or 4-6" autocomplete="off" maxlength="40" />
             </label>
             <button id="modal-reading-level-save" type="button">Save</button>
           </div>
         </div>
 
+        <!-- No section label here: the field caps below already say Genre,
+             and the sheet should not say it twice in a row. -->
         <div class="modal-section">
-          <div class="modal-section-label">Genre</div>
-          <div class="genre-edit-row">
-            <input id="modal-genre-input" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
-            <datalist id="genre-suggestions"></datalist>
-            <select id="modal-fiction-type">
-              <option value="Unknown">Fiction or nonfiction?</option>
-              <option value="Fiction">Fiction</option>
-              <option value="Nonfiction">Nonfiction</option>
-            </select>
+          <div class="ruled-row">
+            <label class="ruled-field">
+              <span class="cap">Genre</span>
+              <input id="modal-genre-input" type="text" placeholder="e.g. Fantasy" list="genre-suggestions" autocomplete="off" />
+              <datalist id="genre-suggestions"></datalist>
+            </label>
+            <label class="ruled-field">
+              <span class="cap">Fiction or nonfiction</span>
+              <select id="modal-fiction-type">
+                <option value="Unknown">Not said</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Nonfiction">Nonfiction</option>
+              </select>
+            </label>
             <button id="modal-genre-save" type="button">Save</button>
           </div>
         </div>
@@ -264,9 +296,11 @@
         <div class="modal-section">
           <div class="modal-section-label">Tags</div>
           <div id="modal-tags" class="chip-list"></div>
-          <form id="modal-tag-form" class="inline-add-form">
-            <input id="modal-tag-input" placeholder="Add a tag…" autocomplete="off" list="tag-suggestions" />
-            <datalist id="tag-suggestions"></datalist>
+          <form id="modal-tag-form" class="inline-add-form ruled-add">
+            <label class="ruled-field">
+              <input id="modal-tag-input" type="text" placeholder="Add a tag, then press Enter…" autocomplete="off" list="tag-suggestions" />
+              <datalist id="tag-suggestions"></datalist>
+            </label>
             <button type="submit">Add</button>
           </form>
         </div>

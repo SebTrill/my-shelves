@@ -11,37 +11,47 @@
    ===================================================================== */
 
 :root {
-  /* ---- Theme: Original — the reading room in daylight (default) ---- */
-  --room:       #f4efe3;   /* the page */
-  --room-soft:  #faf6ec;   /* panels, slips, stations */
-  --room-lift:  #efe8d8;   /* inputs, table heads */
-  --line:       #ddd2b8;
-  --line-strong:#c3b492;
+  /* ---- Theme: Original — the reading room in daylight (default) ----
+     Aged paper rather than fresh: the page is a good way down from white, and
+     the panels sit a shade above it so they still read as raised. A second
+     colour — a verdigris green — carries the ornaments, labels and links, so
+     the room has something alive in it. The ink is unchanged throughout, so
+     every step here lowers contrast rather than raising it. */
+  --room:       #ddd1b6;   /* the page */
+  --room-soft:  #ebe2ca;   /* panels, slips, stations */
+  --room-lift:  #d1c29f;   /* inputs, table heads */
+  --line:       #c2b08c;
+  --line-strong:#a28e69;
   --warm:       #2b2419;   /* ink */
   --warm-dim:   #5d5646;
   --warm-mute:  #8a8271;
   --body-ink:   #3c4034;   /* running text */
-  --brass:      #8f6f2c;
-  --brass-lit:  #6f5418;
+  --brass:      #8a6a24;
+  --brass-lit:  #6a5015;
   --on-brass:   #fbf6ea;
   --rust:       #9c3d26;
-  --rust-soft:  #f7e7e0;
+  --rust-soft:  #eedbd0;
   --rust-ink:   #9c3d26;
   --good:       #3f6f4a;
-  --scrim:      rgba(52, 42, 28, 0.5);
-  --cover-placeholder: #e6dcc4;
+  --scrim:      rgba(48, 38, 24, 0.55);
+  --cover-placeholder: #cdbc97;
+
+  /* the second colour — ornaments, labels, links, quiet highlights */
+  --accent:      #4a7a63;
+  --accent-lit:  #35604c;
+  --accent-soft: #dfe8dd;
 
   /* the bookcase */
-  --wood:       #6f5232;
-  --wood-lip:   #8d6b44;
-  --case-back:  #4e3823;
+  --wood:       #7a5630;
+  --wood-lip:   #9a7345;
+  --case-back:  #4a3320;
   --case-shadow: rgba(62, 46, 26, 0.34);
 
   /* the bookmark that slips out of an open book */
-  --mark-bg-a:  #4b4a43;
-  --mark-bg-b:  #2f2e29;
+  --mark-bg-a:  #454c45;
+  --mark-bg-b:  #2b302b;
   --mark-ink:   #f6f3e9;
-  --mark-sub:   #bdbaad;
+  --mark-sub:   #b9c0b6;
 
   --radius: 4px;
 
@@ -68,10 +78,10 @@
   --chart-page-3: #7d4a3a;
   --chart-ink: #2b2419;
   --chart-muted: #5d5646;
-  --chart-grid: #e6dcc4;
-  --chart-axis: #c3b492;
-  --chart-tooltip-bg: #faf6ec;
-  --chart-emphasis: rgba(143, 111, 44, 0.24);
+  --chart-grid: #cdbc97;
+  --chart-axis: #a28e69;
+  --chart-tooltip-bg: #ebe2ca;
+  --chart-emphasis: rgba(74, 122, 99, 0.24);
 }
 
 :root[data-theme="dark"] {
@@ -85,9 +95,13 @@
   --warm-dim: #9aa199;
   --warm-mute: #6d756e;
   --body-ink: #d5d9d1;
-  --brass: #9c7c38;
-  --brass-lit: #c8a55e;
+  /* the accent here is pewter, not gold — the lamplight is cool */
+  --brass: #79807e;
+  --brass-lit: #b7bebb;
   --on-brass: #12150f;
+  --accent: #9aa5a1;
+  --accent-lit: #c6cecb;
+  --accent-soft: #2b3431;
   --rust: #b4543a;
   --rust-soft: #241b19;
   --rust-ink: #eaa08c;
@@ -117,7 +131,7 @@
   --chart-grid: #2c352e;
   --chart-axis: #3d4840;
   --chart-tooltip-bg: #263029;
-  --chart-emphasis: rgba(200, 165, 94, 0.22);
+  --chart-emphasis: rgba(183, 190, 187, 0.22);
 }
 
 :root[data-theme="light-blue"] {
@@ -131,6 +145,9 @@
   --warm-dim: #54657a;
   --warm-mute: #8296aa;
   --body-ink: #2e3c49;
+  --accent: #b06a42;
+  --accent-lit: #8d5130;
+  --accent-soft: #f2e4d8;
   --brass: #3f7aa8;
   --brass-lit: #2f5f8a;
   --on-brass: #ffffff;
@@ -177,6 +194,9 @@
   --warm-dim: #566049;
   --warm-mute: #869077;
   --body-ink: #364030;
+  --accent: #a3663a;
+  --accent-lit: #814d29;
+  --accent-soft: #f2e5d7;
   --brass: #6f8a4a;
   --brass-lit: #4e6b3f;
   --on-brass: #ffffff;
@@ -223,6 +243,9 @@
   --warm-dim: #6f5059;
   --warm-mute: #9c7f88;
   --body-ink: #4a333a;
+  --accent: #4a7f8a;
+  --accent-lit: #33636e;
+  --accent-soft: #dcecef;
   --brass: #a8536e;
   --brass-lit: #8e3a55;
   --on-brass: #ffffff;
@@ -269,6 +292,9 @@
   --warm-dim: #5f5478;
   --warm-mute: #8b82a2;
   --body-ink: #3d3552;
+  --accent: #3f8a86;
+  --accent-lit: #2a6a67;
+  --accent-soft: #d9ecea;
   --brass: #7e51a8;
   --brass-lit: #5a3f90;
   --on-brass: #ffffff;
@@ -323,7 +349,7 @@ h1, h2, h3, h4 {
   font-weight: 400;
 }
 
-a { color: var(--brass-lit); }
+a { color: var(--accent-lit); }
 img { max-width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -489,6 +515,12 @@ input, select, textarea {
   font-family: "Karla", system-ui, sans-serif;
 }
 
+/* `input:not([type])` matters here: an <input> with no type attribute IS a
+   text field, but an [type="text"] selector does not match it. Eight fields in
+   the app were written without the attribute — the genre and tag boxes, the
+   new-shelf name, and the whole write-it-by-hand form — and every one of them
+   was being drawn as a bare white browser default in the middle of the sheet. */
+input:not([type]),
 input[type="text"], input[type="search"], input[type="date"], input[type="time"],
 input[type="number"], input[type="url"], select, textarea,
 .fld, .lexile-input, .due-time-input {
@@ -534,7 +566,7 @@ select option { background: var(--room-soft); color: var(--warm); }
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--brass);
+  color: var(--accent);
   font-size: 12px;
   margin: 10px 0 22px;
 }
@@ -542,7 +574,8 @@ select option { background: var(--room-soft); color: var(--warm); }
   content: "";
   flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--line), transparent);
+  background: linear-gradient(90deg, transparent,
+              color-mix(in srgb, var(--accent) 38%, var(--line)), transparent);
 }
 
 /* a panel is just a region of the page now, not a raised card */
@@ -565,7 +598,7 @@ select option { background: var(--room-soft); color: var(--warm); }
   font-size: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--brass-lit);
+  color: var(--accent-lit);
   font-family: "Karla", system-ui, sans-serif;
   font-weight: 600;
 }
@@ -764,13 +797,13 @@ select option { background: var(--room-soft); color: var(--warm); }
   border: 1px solid var(--line-strong);
   border-left: 4px solid var(--brass);
   border-radius: 0 var(--radius) var(--radius) 0;
-  background: var(--surface);
+  background: var(--room-soft);
   padding: 4px 14px;
 }
 .lend-panel[hidden] { display: none; }
 .lend-panel .checkout-item { border: 0; box-shadow: none; }
 .lend-panel-hint {
-  color: var(--muted);
+  color: var(--warm-mute);
   font-size: 0.86rem;
   font-style: italic;
   padding: 16px 4px 4px;
@@ -955,6 +988,10 @@ select option { background: var(--room-soft); color: var(--warm); }
 .book-spine.is-open .vol,
 .book-spine:focus-visible .vol {
   transform: translateX(var(--drift, 0px)) translateZ(84px) translateY(-34px) rotateY(76deg);
+  /* Once a book is out of the case its cover is the obvious thing to click,
+     so the open volume answers the pointer. Only one book is open at a time
+     and the books after it have already stepped aside, so nothing is stolen. */
+  pointer-events: auto;
 }
 
 .book-spine .spine,
@@ -981,45 +1018,354 @@ select option { background: var(--room-soft); color: var(--warm); }
 .book-spine .spine {
   width: 100%;
   display: flex;
+  flex-direction: column;        /* title, then byline, running down the spine */
   align-items: center;
   justify-content: center;
+  gap: 7px;
   border-radius: 1px 2px 2px 1px;
-  box-shadow: inset -3px 0 6px rgba(0, 0, 0, 0.45), inset 3px 0 5px rgba(255, 255, 255, 0.07);
-}
-.book-spine .spine span {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-family: "Archivo Narrow", "Karla", system-ui, sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.015em;
-  color: #fffdf7;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
-  max-height: calc(100% - 26px);
-  padding: 9px 3px;
-  /* a darkened panel behind the lettering, the way a real spine carries a
-     contrasting label between its bands */
-  background: linear-gradient(180deg,
-    rgba(8, 5, 3, 0),
-    rgba(8, 5, 3, 0.42) 14px,
-    rgba(8, 5, 3, 0.42) calc(100% - 14px),
-    rgba(8, 5, 3, 0));
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.55);
+  /* the round of the spine, plus the light that catches its head */
+  box-shadow:
+    inset -3px 0 6px rgba(0, 0, 0, 0.5),
+    inset 3px 0 5px rgba(255, 255, 255, 0.08),
+    inset 0 2px 3px rgba(255, 255, 255, 0.07),
+    inset 0 -4px 6px rgba(0, 0, 0, 0.38);
 }
-/* gilt bands near the head and tail */
+
+/* ---------- the binding, layer by layer ----------
+   Drawn over the cloth colour in this order: the weave of the cloth, the
+   fading where the light has reached it, the raised bands a sewn spine is
+   built over, the gilt rules that frame the lettering, the lettering itself,
+   the publisher's device at the foot, the bumped corners and the wear down
+   both edges. Which of them a book gets is decided by its binding style —
+   picked from the book's own hash, so a shelf has variety without any two
+   reloads disagreeing. */
+
+/* the weave — a fine cross-hatch, only just visible */
+.book-spine .spine .grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 2px),
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+  opacity: 0.55;
+}
+
+/* sunning: the band where a spine has stood in the light and faded */
+.book-spine .spine .sunning {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg,
+    transparent 0,
+    rgba(255, 246, 214, 0.16) var(--sun, 30%),
+    rgba(255, 246, 214, 0.05) calc(var(--sun, 30%) + 26%),
+    transparent 100%);
+}
+
+/* the raised bands (the "hubs" a sewn book is bound over) */
+.book-spine .spine .hubs {
+  position: absolute;
+  inset: 16px 0;
+  pointer-events: none;
+  display: none;
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.22) 0 1px,
+    transparent 1px calc(var(--hub-gap) - 7px),
+    rgba(0, 0, 0, 0.3) calc(var(--hub-gap) - 7px) calc(var(--hub-gap) - 6px),
+    rgba(255, 255, 255, 0.3) calc(var(--hub-gap) - 6px) calc(var(--hub-gap) - 4px),
+    rgba(255, 255, 255, 0.14) calc(var(--hub-gap) - 4px) calc(var(--hub-gap) - 2px),
+    rgba(0, 0, 0, 0.55) calc(var(--hub-gap) - 2px) var(--hub-gap)
+  );
+}
+
+/* the head and tail bands: the striped silk a bound book is finished with */
 .book-spine .spine::before,
 .book-spine .spine::after {
   content: "";
   position: absolute;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: color-mix(in srgb, var(--brass-lit) 70%, transparent);
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 2;
+  background:
+    repeating-linear-gradient(90deg,
+      var(--band-a, #d8c9a4) 0 1.5px,
+      var(--band-b, #8c4a3c) 1.5px 3px);
+  box-shadow: inset 0 0 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(0, 0, 0, 0.45);
+  opacity: 0.82;
 }
-.book-spine .spine::before { top: 13px; }
-.book-spine .spine::after { bottom: 13px; }
+.book-spine .spine::before { top: 0; }
+.book-spine .spine::after { bottom: 0; }
+
+/* a ribbon place-marker, showing at the head of about one book in three */
+.book-spine .vol > .ribbon {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 4px;
+  height: 7px;
+  margin-left: -2px;
+  z-index: 1;
+  border-radius: 1px 1px 0 0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* the lettering */
+.book-spine .spine .title,
+.book-spine .spine .byline {
+  position: relative;
+  z-index: 3;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: "Archivo Narrow", "Karla", system-ui, sans-serif;
+  color: var(--letter, #fff6de);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.5);
+}
+.book-spine .spine .title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  /* The title takes whatever the column has left after the byline, rather
+     than a fixed budget — so a short title on a short spine is never clipped
+     to make room for a name that would have fitted underneath it anyway. */
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100% - 26px);
+  padding: 10px 3px;
+}
+/* the author's surname, set smaller and let down the spine below the title */
+.book-spine .spine .byline {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.82;
+  flex: 0 0 auto;
+  max-height: 34px;
+  padding: 0 2px;
+}
+
+/* the publisher's device, blocked at the foot */
+.book-spine .spine .device {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  z-index: 3;
+  text-align: center;
+  font-size: 7px;
+  line-height: 1;
+  font-style: normal;
+  color: var(--letter, #fff6de);
+  opacity: 0.6;
+}
+
+/* the sticker a library puts at the foot of a spine */
+.book-spine .spine .foot {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 62%;
+  height: 13px;
+  border-radius: 1px;
+  display: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  background-image:
+    linear-gradient(180deg, #f1e9d5, #d9cfb6),
+    repeating-linear-gradient(180deg, transparent 0 4px, rgba(60, 46, 30, 0.55) 4px 5px);
+}
+
+/* the marbled paper board of a half-bound book, showing at the hinge */
+.book-spine .spine .marble {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 26%;
+  z-index: 1;
+  display: none;
+  background-image:
+    repeating-linear-gradient(172deg, rgba(255, 245, 220, 0.5) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(8deg, rgba(120, 40, 30, 0.42) 0 2px, transparent 2px 6px),
+    linear-gradient(180deg, #b8916a, #8a6642);
+  box-shadow: inset 3px 0 5px rgba(0, 0, 0, 0.5);
+}
+
+/* the corners of a book that has been pulled off a shelf a thousand times */
+.book-spine .spine .bumps {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    radial-gradient(8px 8px at 0 0, rgba(255, 246, 214, 0.2), transparent 70%),
+    radial-gradient(8px 8px at 100% 0, rgba(255, 246, 214, 0.14), transparent 70%),
+    radial-gradient(9px 9px at 0 100%, rgba(0, 0, 0, 0.4), transparent 70%),
+    radial-gradient(9px 9px at 100% 100%, rgba(0, 0, 0, 0.45), transparent 70%);
+}
+
+/* wear along the two edges, on every binding */
+.book-spine .spine .wear {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 8px at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%),
+    radial-gradient(120% 10px at 50% 100%, rgba(0, 0, 0, 0.45), transparent 70%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 18%, transparent 78%, rgba(0, 0, 0, 0.42));
+}
+
+/* every spine carries the elements; only the binding that uses one shows it */
+.book-spine .spine .rules { display: none; }
+
+/* ---------- 1. BANDED — antique leather over raised hubs ---------- */
+.book-spine[data-binding="banded"] .spine .hubs { display: block; }
+.book-spine[data-binding="banded"] .spine .title {
+  /* the lettering sits in a sunken panel between two of the bands */
+  background: linear-gradient(180deg,
+    rgba(10, 6, 3, 0),
+    rgba(10, 6, 3, 0.45) 12px,
+    rgba(10, 6, 3, 0.45) calc(100% - 12px),
+    rgba(10, 6, 3, 0));
+  --letter: #f3dda6;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 0 0 1px color-mix(in srgb, #e8c98a 45%, transparent);
+}
+.book-spine[data-binding="banded"] .spine .byline { --letter: #e3c894; }
+
+/* ---------- 2. PANELLED — cloth with gilt rules at head and tail ------- */
+.book-spine[data-binding="panelled"] .spine .rules {
+  display: block;
+  position: absolute;
+  inset: 11px 11% auto;
+  height: 3px;
+  z-index: 2;
+  border-top: 1px solid color-mix(in srgb, #e8c98a 62%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, #e8c98a 38%, transparent);
+}
+.book-spine[data-binding="panelled"] .spine .rules.tail { inset: auto 11% 11px; }
+.book-spine[data-binding="panelled"] .spine .title,
+.book-spine[data-binding="panelled"] .spine .byline { --letter: #f6e7c2; }
+
+/* ---------- 3. JACKET — a modern printed dust jacket ---------- */
+.book-spine[data-binding="jacket"] .spine {
+  /* a jacket is paper: it catches a long soft highlight rather than a round */
+  box-shadow:
+    inset -3px 0 7px rgba(0, 0, 0, 0.4),
+    inset 3px 0 4px rgba(255, 255, 255, 0.12),
+    inset 0 0 22px rgba(255, 255, 255, 0.05);
+}
+.book-spine[data-binding="jacket"] .spine::before,
+.book-spine[data-binding="jacket"] .spine::after {
+  /* no silk headbands on a jacketed book — a printed block instead */
+  height: 16px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: none;
+  opacity: 1;
+}
+.book-spine[data-binding="jacket"] .spine::after { height: 22px; }
+.book-spine[data-binding="jacket"] .spine .grain { opacity: 0.2; }
+.book-spine[data-binding="jacket"] .spine .title { --letter: #fffdf6; font-weight: 600; }
+.book-spine[data-binding="jacket"] .spine .byline { --letter: #efe8d8; }
+
+/* ---------- 4. LIBRARY — buckram with a typed paper label ---------- */
+.book-spine[data-binding="library"] .spine .grain { opacity: 0.9; }
+.book-spine[data-binding="library"] .spine .title {
+  --letter: #2a2016;
+  background: linear-gradient(180deg, #f3ecda, #ddd3bb);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(90, 72, 48, 0.35);
+  border-radius: 1px;
+  text-shadow: none;
+  align-self: flex-start;
+  margin-top: 16px;
+  max-height: 52%;
+  padding: 7px 3px;
+}
+/* a library spine already carries a typed label; a byline on top of it is
+   one thing too many at this size */
+.book-spine[data-binding="library"] .spine .byline { display: none; }
+.book-spine[data-binding="library"] .spine .foot { display: block; }
+.book-spine[data-binding="library"] .spine .device { display: none; }
+
+/* ---------- 5. HALF — leather spine, marbled paper boards ---------- */
+.book-spine[data-binding="half"] .spine .marble { display: block; }
+.book-spine[data-binding="half"] .spine .hubs { display: block; opacity: 0.75; }
+.book-spine[data-binding="half"] .spine .title,
+.book-spine[data-binding="half"] .spine .byline {
+  --letter: #f6e3b4;
+  margin-right: 18%;             /* the lettering keeps off the marbled board */
+}
+.book-spine[data-binding="half"] .spine .device { right: 26%; left: 0; }
+
+/* ---------- 6. PAPER — a mass-market paperback ---------- */
+.book-spine[data-binding="paper"] .spine {
+  box-shadow:
+    inset -2px 0 4px rgba(0, 0, 0, 0.3),
+    inset 2px 0 3px rgba(255, 255, 255, 0.1);
+}
+.book-spine[data-binding="paper"] .spine::before,
+.book-spine[data-binding="paper"] .spine::after { display: none; }
+.book-spine[data-binding="paper"] .spine .grain { opacity: 0.12; }
+.book-spine[data-binding="paper"] .spine .bumps { opacity: 0.5; }
+/* read creases: the white stress lines down the spine of a paperback */
+.book-spine[data-binding="paper"] .spine .sunning {
+  background:
+    linear-gradient(180deg, transparent 0, rgba(255, 246, 214, 0.12) var(--sun, 30%), transparent 100%),
+    repeating-linear-gradient(180deg,
+      transparent 0 26px,
+      rgba(255, 255, 255, 0.22) 26px 27px,
+      transparent 27px 41px,
+      rgba(255, 255, 255, 0.13) 41px 42px,
+      transparent 42px 78px);
+}
+.book-spine[data-binding="paper"] .spine .title {
+  font-family: "Karla", system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  --letter: #fffdf8;
+}
+
+/* ---------- 7. FOLIO — a tall binding worked in gilt panels ---------- */
+.book-spine[data-binding="folio"] .spine .rules {
+  display: block;
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 22px;
+  bottom: 22px;
+  z-index: 2;
+  border: 1px solid color-mix(in srgb, #e8c98a 52%, transparent);
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.22), inset 0 0 0 3px color-mix(in srgb, #e8c98a 26%, transparent);
+}
+.book-spine[data-binding="folio"] .spine .rules.tail {
+  inset: auto 16% 30px;
+  height: 20px;
+  border-radius: 0;
+  border-width: 1px 0;
+  box-shadow: none;
+}
+.book-spine[data-binding="folio"] .spine .hubs { display: block; opacity: 0.45; }
+.book-spine[data-binding="folio"] .spine .title,
+.book-spine[data-binding="folio"] .spine .byline {
+  --letter: #f7e4ae;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.book-spine[data-binding="folio"] .spine .title { font-size: 14px; }
+.book-spine[data-binding="folio"] .spine .device { bottom: 34px; font-size: 8px; opacity: 0.8; }
 
 /* a title with every copy lent recedes into the shelf */
 .book-spine.is-out .spine { filter: saturate(0.22) brightness(0.62); }
@@ -1057,6 +1403,63 @@ select option { background: var(--room-soft); color: var(--warm); }
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.13), transparent 44%);
   pointer-events: none;
 }
+/* a book with no jacket art: its title and author printed on the cloth,
+   inside a ruled plate, the way an unjacketed book is actually blocked */
+.book-spine .cover .plate {
+  position: absolute;
+  left: 13%;
+  right: 9%;
+  top: 16%;
+  z-index: 2;
+  display: block;
+  padding: 14px 10px 16px;
+  text-align: center;
+  color: rgba(255, 246, 222, 0.94);
+  border-top: 1px solid rgba(255, 234, 190, 0.42);
+  border-bottom: 1px solid rgba(255, 234, 190, 0.42);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.book-spine .cover .plate b {
+  display: block;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.book-spine .cover .plate i {
+  display: block;
+  margin-top: 9px;
+  font-family: "Karla", system-ui, sans-serif;
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.8;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* a blank board is cloth, so it takes the same weave the spine does */
+.book-spine .cover.is-blank::before,
+.book-spine .cover.is-blank::after { z-index: 1; }
+.book-spine .cover.is-blank {
+  background-blend-mode: normal;
+}
+
+.book-spine .cover .boardrule {
+  position: absolute;
+  inset: 7%;
+  z-index: 1;
+  border: 1px solid rgba(255, 238, 198, 0.2);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.12), inset 0 0 0 4px rgba(255, 238, 198, 0.1);
+  pointer-events: none;
+}
+
 .book-spine .cover .remove {
   position: absolute;
   top: 6px;
@@ -1073,7 +1476,7 @@ select option { background: var(--room-soft); color: var(--warm); }
   color: #fdf6e8;
   font-size: 0.8rem;
 }
-.book-spine .cover .remove:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.book-spine .cover .remove:hover { background: var(--rust); border-color: var(--rust); color: #fff; }
 
 /* the bookmark tucked in at the head, on the same hinge as the cover so the
    two stay coplanar and swing together */
@@ -1175,7 +1578,7 @@ body.select-mode .book-spine:has(.card-select-box:checked)::after {
   font-size: 11px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: var(--brass-lit);
+  color: var(--accent-lit);
   margin-bottom: 18px;
 }
 .hero h1 {
@@ -1214,7 +1617,7 @@ body.select-mode .book-spine:has(.card-select-box:checked)::after {
   font: inherit;
   transition: border-color 0.22s ease, transform 0.22s ease;
 }
-.door:hover, .quick-link-card:hover { border-color: var(--brass); transform: translateY(-3px); }
+.door:hover, .quick-link-card:hover { border-color: var(--accent); transform: translateY(-3px); }
 .door .glyph, .quick-link-icon {
   display: block;
   font-size: 22px;
@@ -1503,10 +1906,10 @@ body.select-mode .book-spine:has(.card-select-box:checked)::after {
 }
 .station { text-align: center; }
 .station.hot { border-color: var(--brass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 13%, transparent); }
-.station .glyph { font-size: 26px; color: var(--brass-lit); letter-spacing: 0.06em; margin-bottom: 12px; }
+.station .glyph { font-size: 26px; color: var(--accent-lit); letter-spacing: 0.06em; margin-bottom: 12px; }
 .station h3 { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 400; font-size: 23px; margin: 0 0 7px; }
 .station p { color: var(--warm-dim); font-size: 13.5px; line-height: 1.55; margin: 0 0 16px; }
-.station .live { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--brass-lit); }
+.station .live { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent-lit); }
 .station .scan-row { justify-content: center; }
 .fld { width: 76px; }
 
@@ -1816,6 +2219,10 @@ body.select-mode .book-spine:has(.card-select-box:checked)::after {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   margin-bottom: 30px;
 }
+/* The date range above the tiles is a control, not a heading — it needs air
+   beneath it so the numbers don't read as hanging off the filter. */
+.stats-daterange { margin-bottom: 26px; }
+.stats-daterange + .stats-kpi-row { margin-top: 4px; }
 .stat-tile, .wrapped-stat {
   background: var(--room-soft);
   border: 1px solid var(--line);
@@ -2080,4 +2487,144 @@ body.select-mode .card:has(.card-select-box:checked) { outline: 2px solid var(--
   text-transform: uppercase;
   color: var(--warm-mute);
 }
-.station .scan-row input { flex: 1 1 100%; text-align: center; }
+/* The station is centred, but a field you type into is not: a centred caret
+   sits in the middle of an empty box and reads as broken. Text starts left;
+   the row itself stays centred. */
+.station .scan-row input { flex: 1 1 100%; text-align: left; }
+.station .scan-row input::placeholder { text-align: left; }
+
+/* =====================================================================
+   CLASS HOURS
+   A school lends a book for a period, not for a day. The schedule sits
+   behind a settings button in the corner of the Check Out screen; the
+   lending slip then offers the periods as a row of numbers.
+   ===================================================================== */
+.hub-settings-btn {
+  margin-left: auto;
+  font-size: 12px;
+  padding: 5px 13px;
+  letter-spacing: 0.1em;
+  align-self: center;
+}
+.hub-settings-btn:hover { border-color: var(--accent); color: var(--accent-lit); }
+
+.class-hours-modal { width: min(460px, 100%); display: block; }
+.class-hours-body h3 { font-size: 28px; margin: 0 0 8px; }
+.class-hours-body .hint { margin: 0 0 20px; }
+.class-hours-grid { display: grid; gap: 10px; margin-bottom: 20px; }
+.class-hour-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--room-lift);
+}
+.class-hour-row .n {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 21px;
+  width: 30px;
+  flex: none;
+  text-align: center;
+  color: var(--accent-lit);
+}
+.class-hour-row .lbl { flex: 1; font-size: 13px; color: var(--warm-dim); }
+.class-hour-row input[type="time"] { flex: none; }
+
+/* the picker on the lending slip */
+.hour-picker { display: none; gap: 6px; flex-wrap: wrap; align-items: center; }
+.checkout-form.is-temporary .hour-picker { display: inline-flex; }
+.hour-picker .cap {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--warm-mute);
+}
+.hour-btn {
+  font-size: 12px;
+  padding: 5px 10px;
+  min-width: 30px;
+  border-radius: 999px;
+  line-height: 1;
+}
+.hour-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.loan-hour {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-lit);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   RULED FIELDS
+   The editable half of the detail sheet writes on a line rather than in
+   a box — the same gesture the find field on every page already uses, so
+   nothing in the sheet reads as an input borrowed from somewhere else.
+   ===================================================================== */
+.ruled-row {
+  display: flex;
+  gap: 22px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.ruled-row > .ruled-field { flex: 1 1 150px; min-width: 0; }
+.ruled-row > button { flex: none; margin-bottom: 2px; }
+
+.ruled-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: relative;
+  min-width: 0;
+}
+.ruled-field .cap {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--warm-mute);
+}
+.ruled-field input,
+.ruled-field select {
+  width: 100%;
+  font-size: 15.5px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 6px 2px 7px;
+  color: var(--warm);
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+/* the line thickens rather than the box lighting up */
+.ruled-field input:focus,
+.ruled-field select:focus {
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 6px;
+}
+.ruled-field input::placeholder { color: var(--warm-mute); font-size: 14px; }
+.ruled-field select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 22px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+                    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 7px center, right 2px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+/* a ruled field that is one field wide, with its Add button beside it */
+.inline-add-form.ruled-add { align-items: flex-end; gap: 14px; }
+.inline-add-form.ruled-add .ruled-field { flex: 1 1 220px; }
+.inline-add-form.ruled-add button { margin-bottom: 2px; }
