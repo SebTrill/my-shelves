@@ -12,14 +12,24 @@
 
        npm run nooks:bake                 bake anything missing or stale
        npm run nooks:bake -- --force      re-bake everything
-       npm run nooks:bake -- --tris 90000 --tex 2048
+       npm run nooks:bake -- --tris 60000 --tex 1024      (lighter)
        npm run nooks:bake -- --local ./some/folder     no R2, just files
 
-   WHY THE MASTERS CANNOT BE USED DIRECTLY, measured on four nooks:
+   Defaults: 350,000 triangles and 3072-square textures, which lands each
+   nook at about 4 MB. That is deliberately generous — see the note on video
+   memory below.
 
-       download        240 MB     vs   4 MB
-       triangles       7,500,000  vs   240,000
-       video memory    ~1.2 GB    vs   ~60 MB
+   WHY THE MASTERS STILL CANNOT BE USED DIRECTLY, measured on four nooks:
+
+       download        240 MB     vs   16 MB
+       triangles       7,500,000  vs   1,400,000
+       video memory    ~1.2 GB    vs   ~450 MB
+
+   A 4 MB bake is not 4 MB on the GPU: 3072-square maps decode to about
+   108 MB of video memory per nook whatever they cost on disk, so four on a
+   shelf is around 450 MB. If that ever bites, the fix is KTX2/Basis textures
+   rather than fewer pixels — the GPU keeps those compressed, which would put
+   the same 3072-square detail in about a tenth of the memory.
 
    The weight is textures: three 4096² maps per model, and a GPU holds those
    uncompressed, so 7 MB on disk becomes 64 MB in memory. Eight nooks resident
@@ -102,8 +112,8 @@ const has = (name) => argv.includes('--' + name);
 
 const BUCKET  = flag('bucket', 'shelves-photos');
 const PREFIX  = flag('prefix', '3d-models');
-const TRIS    = Number(flag('tris', 60000));
-const TEX     = Number(flag('tex', 1024));
+const TRIS    = Number(flag('tris', 350000));
+const TEX     = Number(flag('tex', 3072));
 const QUALITY = Number(flag('quality', 82));
 const FORCE   = has('force');
 const LOCAL   = flag('local', null);          // a folder of .glb instead of R2

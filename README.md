@@ -19,6 +19,80 @@ habits). The Library page has two tabs of its own — **All Books** and
 **Bookshelves** — and each bookshelf also has its own page for browsing
 just that shelf.
 
+## What's new in 3.6 — the spines, read properly
+
+**A spine carries its title and nothing else.** The author's surname that used
+to be let down below it is gone, and so is the ellipsis. A long title is now
+set *smaller* until it fits — as far as 6px — rather than cut off, so
+"Ghost Town at …" and "If I Ever Get Out of…" read whole. Nothing on the
+shelf is truncated any more.
+
+**Nothing is printed on a block.** The library binding's cream paper label,
+the banded binding's dark sunken panel, the folio's boxed gilt panel and the
+call-number sticker at the foot were all solid shapes sitting behind or around
+the lettering, and at spine size they read as artefacts rather than as
+stationery. They are gone. Contrast now comes from a **keyline round the
+letters**, weighted per book from the luminance of its own cloth: a dark
+leather gets none, a pale linen gets a full dark outline, and a cover paler
+than the ink itself flips to dark lettering with a light keyline. The folio's
+panel and the library's sticker survive as thin gilt rules at head and foot.
+
+**The lettering is set lighter and wider** — 500 weight with air between the
+letters, uniform across all seven bindings. At 700 it read as a label stuck to
+the spine; the keyline carries the contrast now, so the weight does not have
+to. A title shorter than its spine sits **centred** rather than dropping from
+the head, which keeps the run from looking ragged across books of different
+heights.
+
+**The raised bands are even and symmetrical.** Four or six, never an odd
+number, and each ridge now sits in the middle of its share of the spine rather
+than at the end of it — so the space above the first band equals the space
+below the last, and the run reads the same either way up. The marbled paper
+board on half-bound books, which showed as a striped vertical bar, is gone.
+
+**The shuffle happens inside the case.** When a book swings open, everything
+after it on that shelf steps 130px to the right — **nooks included**, which is
+new: a nook used to stand still and get ridden over by the cover of the book
+beside it. It now travels with its neighbours, and the model travels with the
+slot, because the model is positioned from the slot's own bounding rectangle
+and a CSS transform is already inside that.
+
+That room is **reserved when the shelves are packed**, not taken at the moment
+it is needed: a row is filled to its width less one push. Nothing is ever
+driven out past a pilaster, and whatever no longer fits simply stands on the
+next shelf down — with a shelf added if there isn't one, since the boards are
+drawn from the packing. On a narrow window the reserve is capped at a third of
+the board so a phone doesn't end up with two books a shelf, and each row's push
+is clamped once more after layout to the board actually left to its right.
+
+Measured across every book on a full 1500px shelf: **nothing crosses either
+pilaster, open or closed** (worst case 49px inside the right one, 18px inside
+the left), and at 390px there is no horizontal overflow on the page at all.
+
+**Nooks at 4 MB.** The shelf bake went from 60,000 triangles and 1024²
+textures to **350,000 and 3072²** — about 4 MB a nook instead of 1 MB. At shelf
+size the difference is invisible; the moment you enlarge one, the shop sign,
+the window lettering and the little card in the door all read. The 62 MB master
+still streams when a nook is opened. The cost is video memory rather than
+bandwidth — roughly 108 MB a nook once decoded — so if it ever bites on a
+phone, the answer is KTX2/Basis textures, not fewer pixels.
+
+**Nooks are four times the model.** The shelf bake is now **350,000 triangles
+and 3072² textures** — about 4 MB each, against 60,000 and 1024² before. At
+shelf size the difference is invisible, which is the point: it shows when a
+nook is hovered or opened, where the shop sign and the lettering on the window
+now read instead of turning to mush.
+
+    npm run nooks:bake -- --force        # re-bake at the new settings
+
+Worth knowing: 4 MB on disk is not 4 MB on the GPU. A 3072² texture decodes to
+about 36 MB of video memory whatever it cost to download, three per nook, so
+roughly 108 MB each and around 450 MB for four on a shelf. Desktops will not
+notice; phones might. The answer if it bites is KTX2/Basis textures rather
+than fewer pixels.
+
+No migration, and no API changes.
+
 ## What's new in 3.5 — book nooks
 
 **There are nooks on the shelf now.** A book nook is a lit diorama that stands

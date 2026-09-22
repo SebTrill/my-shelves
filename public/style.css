@@ -939,6 +939,12 @@ select option { background: var(--room-soft); color: var(--warm); }
   padding: 40px 14px 0 18px;
   perspective: 2600px;
   perspective-origin: 50% 65%;
+  /* A book swinging open needs room to its right, and the books after it step
+     aside to give it. That room is reserved when the shelves are packed — a
+     row is filled to its width less one push — so the shuffle always happens
+     inside the case, and nothing is ever driven out past a pilaster. Whatever
+     no longer fits stands on the next shelf down, and a shelf is added if
+     there isn't one. The case itself never moves. */
   --push: 130px;
 }
 
@@ -973,9 +979,20 @@ select option { background: var(--room-soft); color: var(--warm); }
 .book-spine.is-open,
 .book-spine:focus-visible { z-index: 60; }
 
-/* the shelf makes room: the books after the open one step aside */
+/* The shelf makes room: everything after the open book steps aside — nooks
+   included. A nook is furniture standing in the same run, so when the books
+   around it shuffle it has to shuffle with them; leaving it behind let an
+   opening book ride straight over the top of it. The model follows the div
+   for free, because it is positioned from the slot's own bounding rectangle
+   and a CSS transform is already in that. */
 .book-spine.is-open ~ .book-spine,
-.book-spine:focus-visible ~ .book-spine { transform: translateX(var(--push)); }
+.book-spine.is-open ~ .nook-slot,
+.book-spine:focus-visible ~ .book-spine,
+.book-spine:focus-visible ~ .nook-slot { transform: translateX(var(--push)); }
+
+.nook-slot {
+  transition: transform 0.62s cubic-bezier(0.22, 0.88, 0.28, 1);
+}
 
 .book-spine .vol {
   position: absolute;
@@ -1018,7 +1035,7 @@ select option { background: var(--room-soft); color: var(--warm); }
 .book-spine .spine {
   width: 100%;
   display: flex;
-  flex-direction: column;        /* title, then byline, running down the spine */
+  flex-direction: column;        /* the title, running down the spine */
   align-items: center;
   justify-content: center;
   gap: 7px;
@@ -1071,14 +1088,17 @@ select option { background: var(--room-soft); color: var(--warm); }
   inset: 16px 0;
   pointer-events: none;
   display: none;
+  /* The ridge sits in the middle of each band's share of the spine, not at
+     the end of it, so the space above the first hub equals the space below
+     the last and the run reads the same either way up. */
   background-image: repeating-linear-gradient(
     180deg,
-    rgba(0, 0, 0, 0.22) 0 1px,
-    transparent 1px calc(var(--hub-gap) - 7px),
-    rgba(0, 0, 0, 0.3) calc(var(--hub-gap) - 7px) calc(var(--hub-gap) - 6px),
-    rgba(255, 255, 255, 0.3) calc(var(--hub-gap) - 6px) calc(var(--hub-gap) - 4px),
-    rgba(255, 255, 255, 0.14) calc(var(--hub-gap) - 4px) calc(var(--hub-gap) - 2px),
-    rgba(0, 0, 0, 0.55) calc(var(--hub-gap) - 2px) var(--hub-gap)
+    transparent 0 calc(var(--hub-gap) * 0.5 - 4px),
+    rgba(0, 0, 0, 0.3) calc(var(--hub-gap) * 0.5 - 4px) calc(var(--hub-gap) * 0.5 - 3px),
+    rgba(255, 255, 255, 0.3) calc(var(--hub-gap) * 0.5 - 3px) calc(var(--hub-gap) * 0.5 - 1px),
+    rgba(255, 255, 255, 0.14) calc(var(--hub-gap) * 0.5 - 1px) calc(var(--hub-gap) * 0.5 + 1px),
+    rgba(0, 0, 0, 0.55) calc(var(--hub-gap) * 0.5 + 1px) calc(var(--hub-gap) * 0.5 + 2px),
+    transparent calc(var(--hub-gap) * 0.5 + 2px) var(--hub-gap)
   );
 }
 
@@ -1114,9 +1134,12 @@ select option { background: var(--room-soft); color: var(--warm); }
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
-/* the lettering */
-.book-spine .spine .title,
-.book-spine .spine .byline {
+/* the lettering — the title, and nothing else. The author's surname used to
+   be let down below it, but between them they crowded short spines and forced
+   titles into an ellipsis, and "Ghost Town at …" tells you less than the same
+   words set two points smaller. No ellipsis here either: fitSpineType() sets
+   the title down until it fits the spine it is on. */
+.book-spine .spine .title {
   position: relative;
   z-index: 3;
   writing-mode: vertical-rl;
@@ -1125,31 +1148,54 @@ select option { background: var(--room-soft); color: var(--warm); }
   color: var(--letter, #fff6de);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.5);
-}
-.book-spine .spine .title {
   font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.015em;
-  /* The title takes whatever the column has left after the byline, rather
-     than a fixed budget — so a short title on a short spine is never clipped
-     to make room for a name that would have fitted underneath it anyway. */
+  /* Set lighter and a little wider than a heading would be. At 700 the
+     lettering read as a label stuck on the spine; at 500 with air between the
+     letters it reads as something blocked into the cloth, which is what it is
+     meant to be. The keyline below carries the contrast instead of the weight. */
+  font-weight: 500;
+  letter-spacing: 0.04em;
   flex: 0 1 auto;
   min-height: 0;
-  max-height: calc(100% - 26px);
-  padding: 10px 3px;
+  max-height: 100%;
+  padding: 9px 3px;
 }
-/* the author's surname, set smaller and let down the spine below the title */
-.book-spine .spine .byline {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.82;
-  flex: 0 0 auto;
-  max-height: 34px;
-  padding: 0 2px;
+
+/* A title shorter than its spine sits in the middle of it, not dropped from
+   the head. On a shelf where every book is a different height, ranging the
+   lettering from the top left a ragged line across the run; centred, the
+   titles find their own level and the shelf reads as a shelf. */
+.book-spine .spine { justify-content: center; }
+
+/* Contrast comes from an outline round the letters, never from a block behind
+   them. How heavy that outline is depends on the cloth it is lettered onto:
+   --edge is computed per book from the binding's own luminance (see
+   inkEdgeFor() in bookcase.js), so a dark leather gets nothing beyond the
+   soft drop it always had, and a pale linen gets a full dark keyline. On the
+   handful of covers pale enough that cream lettering cannot work at all, the
+   ink flips dark and the keyline goes light instead. */
+.book-spine .spine .title {
+  text-shadow:
+     1px 0 0 rgba(16, 11, 5, var(--edge, 0)),
+    -1px 0 0 rgba(16, 11, 5, var(--edge, 0)),
+     0 1px 0 rgba(16, 11, 5, var(--edge, 0)),
+     0 -1px 0 rgba(16, 11, 5, var(--edge, 0)),
+     1px 1px 0 rgba(16, 11, 5, var(--edge, 0)),
+    -1px -1px 0 rgba(16, 11, 5, var(--edge, 0)),
+     0 1px 2px rgba(0, 0, 0, 0.9),
+     0 0 6px rgba(0, 0, 0, 0.45);
+}
+.book-spine.ink-dark .spine .title {
+  --letter: #241a0e;
+  text-shadow:
+     1px 0 0 rgba(255, 250, 238, var(--edge, 0.9)),
+    -1px 0 0 rgba(255, 250, 238, var(--edge, 0.9)),
+     0 1px 0 rgba(255, 250, 238, var(--edge, 0.9)),
+     0 -1px 0 rgba(255, 250, 238, var(--edge, 0.9)),
+     1px 1px 0 rgba(255, 250, 238, var(--edge, 0.9)),
+    -1px -1px 0 rgba(255, 250, 238, var(--edge, 0.9)),
+     0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
 /* the publisher's device, blocked at the foot */
@@ -1168,36 +1214,20 @@ select option { background: var(--room-soft); color: var(--warm); }
 }
 
 /* the sticker a library puts at the foot of a spine */
+/* The call-number sticker a library binding used to carry at the foot. It was
+   the last solid white block on a spine, and at 13px it read as a smudge
+   rather than as stationery, so it is drawn as two blocked rules in the same
+   gilt as the rest of the ornament instead of as a pasted-on label. */
 .book-spine .spine .foot {
   position: absolute;
-  left: 50%;
-  bottom: 9px;
-  transform: translateX(-50%);
+  left: 22%;
+  right: 22%;
+  bottom: 11px;
   z-index: 3;
-  width: 62%;
-  height: 13px;
-  border-radius: 1px;
+  height: 7px;
   display: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-  background-image:
-    linear-gradient(180deg, #f1e9d5, #d9cfb6),
-    repeating-linear-gradient(180deg, transparent 0 4px, rgba(60, 46, 30, 0.55) 4px 5px);
-}
-
-/* the marbled paper board of a half-bound book, showing at the hinge */
-.book-spine .spine .marble {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 26%;
-  z-index: 1;
-  display: none;
-  background-image:
-    repeating-linear-gradient(172deg, rgba(255, 245, 220, 0.5) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(8deg, rgba(120, 40, 30, 0.42) 0 2px, transparent 2px 6px),
-    linear-gradient(180deg, #b8916a, #8a6642);
-  box-shadow: inset 3px 0 5px rgba(0, 0, 0, 0.5);
+  border-top: 1px solid color-mix(in srgb, var(--letter, #f3ecda) 46%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--letter, #f3ecda) 28%, transparent);
 }
 
 /* the corners of a book that has been pulled off a shelf a thousand times */
@@ -1230,19 +1260,7 @@ select option { background: var(--room-soft); color: var(--warm); }
 
 /* ---------- 1. BANDED — antique leather over raised hubs ---------- */
 .book-spine[data-binding="banded"] .spine .hubs { display: block; }
-.book-spine[data-binding="banded"] .spine .title {
-  /* the lettering sits in a sunken panel between two of the bands */
-  background: linear-gradient(180deg,
-    rgba(10, 6, 3, 0),
-    rgba(10, 6, 3, 0.45) 12px,
-    rgba(10, 6, 3, 0.45) calc(100% - 12px),
-    rgba(10, 6, 3, 0));
-  --letter: #f3dda6;
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.3),
-    0 0 0 1px color-mix(in srgb, #e8c98a 45%, transparent);
-}
-.book-spine[data-binding="banded"] .spine .byline { --letter: #e3c894; }
+.book-spine[data-binding="banded"] .spine .title { --letter: #f3dda6; }
 
 /* ---------- 2. PANELLED — cloth with gilt rules at head and tail ------- */
 .book-spine[data-binding="panelled"] .spine .rules {
@@ -1255,9 +1273,6 @@ select option { background: var(--room-soft); color: var(--warm); }
   border-bottom: 1px solid color-mix(in srgb, #e8c98a 38%, transparent);
 }
 .book-spine[data-binding="panelled"] .spine .rules.tail { inset: auto 11% 11px; }
-.book-spine[data-binding="panelled"] .spine .title,
-.book-spine[data-binding="panelled"] .spine .byline { --letter: #f6e7c2; }
-
 /* ---------- 3. JACKET — a modern printed dust jacket ---------- */
 .book-spine[data-binding="jacket"] .spine {
   /* a jacket is paper: it catches a long soft highlight rather than a round */
@@ -1276,37 +1291,24 @@ select option { background: var(--room-soft); color: var(--warm); }
 }
 .book-spine[data-binding="jacket"] .spine::after { height: 22px; }
 .book-spine[data-binding="jacket"] .spine .grain { opacity: 0.2; }
-.book-spine[data-binding="jacket"] .spine .title { --letter: #fffdf6; font-weight: 600; }
-.book-spine[data-binding="jacket"] .spine .byline { --letter: #efe8d8; }
+.book-spine[data-binding="jacket"] .spine .title { --letter: #fffdf6; }
 
 /* ---------- 4. LIBRARY — buckram with a typed paper label ---------- */
 .book-spine[data-binding="library"] .spine .grain { opacity: 0.9; }
-.book-spine[data-binding="library"] .spine .title {
-  --letter: #2a2016;
-  background: linear-gradient(180deg, #f3ecda, #ddd3bb);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(90, 72, 48, 0.35);
-  border-radius: 1px;
-  text-shadow: none;
-  align-self: flex-start;
-  margin-top: 16px;
-  max-height: 52%;
-  padding: 7px 3px;
-}
-/* a library spine already carries a typed label; a byline on top of it is
-   one thing too many at this size */
-.book-spine[data-binding="library"] .spine .byline { display: none; }
+/* No paper label behind the lettering. A library binding is a typed label on
+   buckram, but painting a cream block behind the title made a hard rectangle
+   halfway down the spine that read as a bug rather than as stationery. The
+   binding now says "library" through its cloth and its call-number sticker,
+   and the title is lettered straight onto it like every other spine. */
+.book-spine[data-binding="library"] .spine .title { --letter: #f3ecda; }
+/* a library spine carries a call-number sticker at the foot; the device
+   would be one thing too many at this size */
 .book-spine[data-binding="library"] .spine .foot { display: block; }
 .book-spine[data-binding="library"] .spine .device { display: none; }
 
-/* ---------- 5. HALF — leather spine, marbled paper boards ---------- */
-.book-spine[data-binding="half"] .spine .marble { display: block; }
+/* ---------- 5. HALF — a leather spine over quiet boards ---------- */
 .book-spine[data-binding="half"] .spine .hubs { display: block; opacity: 0.75; }
-.book-spine[data-binding="half"] .spine .title,
-.book-spine[data-binding="half"] .spine .byline {
-  --letter: #f6e3b4;
-  margin-right: 18%;             /* the lettering keeps off the marbled board */
-}
-.book-spine[data-binding="half"] .spine .device { right: 26%; left: 0; }
+.book-spine[data-binding="half"] .spine .device { opacity: 0.85; }
 
 /* ---------- 6. PAPER — a mass-market paperback ---------- */
 .book-spine[data-binding="paper"] .spine {
@@ -1331,39 +1333,28 @@ select option { background: var(--room-soft); color: var(--warm); }
 }
 .book-spine[data-binding="paper"] .spine .title {
   font-family: "Karla", system-ui, sans-serif;
-  font-weight: 700;
   font-size: 12px;
   --letter: #fffdf8;
 }
 
 /* ---------- 7. FOLIO — a tall binding worked in gilt panels ---------- */
+/* A folio was worked in gilt panels — a rectangle drawn round the whole
+   length of the lettering. Boxed in, at this size, that is a frame round the
+   title rather than tooling on a binding, so the panel is now two gilt rules
+   at head and tail with nothing down the sides. */
 .book-spine[data-binding="folio"] .spine .rules {
   display: block;
   position: absolute;
-  left: 9%;
-  right: 9%;
-  top: 22px;
-  bottom: 22px;
+  inset: 20px 13% auto;
+  height: 4px;
   z-index: 2;
-  border: 1px solid color-mix(in srgb, #e8c98a 52%, transparent);
-  border-radius: 1px;
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.22), inset 0 0 0 3px color-mix(in srgb, #e8c98a 26%, transparent);
+  border-top: 1px solid color-mix(in srgb, #e8c98a 58%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, #e8c98a 32%, transparent);
 }
 .book-spine[data-binding="folio"] .spine .rules.tail {
-  inset: auto 16% 30px;
-  height: 20px;
-  border-radius: 0;
-  border-width: 1px 0;
-  box-shadow: none;
+  inset: auto 13% 20px;
 }
 .book-spine[data-binding="folio"] .spine .hubs { display: block; opacity: 0.45; }
-.book-spine[data-binding="folio"] .spine .title,
-.book-spine[data-binding="folio"] .spine .byline {
-  --letter: #f7e4ae;
-  font-family: "Cormorant Garamond", Georgia, serif;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
 .book-spine[data-binding="folio"] .spine .title { font-size: 14px; }
 .book-spine[data-binding="folio"] .spine .device { bottom: 34px; font-size: 8px; opacity: 0.8; }
 
