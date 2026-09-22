@@ -133,6 +133,19 @@
     if (!running) { running = true; requestAnimationFrame(frame); }
   }
 
+  /* The shelf moves things with CSS transitions — a book swinging open pushes
+     its neighbours aside over half a second, and the row itself may slide to
+     make room. None of that raises an event this layer can follow, and a model
+     is pinned to its slot's bounding rectangle, so that rectangle has to be
+     re-read every frame for the duration or the nook jumps to its new place
+     instead of travelling there. bookcase.js calls this on every open and
+     close. */
+  var pumpUntil = 0;
+  function pump(ms) {
+    pumpUntil = Math.max(pumpUntil, Date.now() + (ms || 760));
+    mark();
+  }
+
   /* ------------------------------------------------------------ the models */
 
   function url(slug, which) {
@@ -328,8 +341,9 @@
     }
 
     if (viewer.open) { moving = true; drawViewer(); }
+    if (Date.now() < pumpUntil) { dirty = true; moving = true; }
 
-    if (moving) requestAnimationFrame(frame);
+    if (moving || slots.some(function (x) { return !x.group; })) requestAnimationFrame(frame);
     else running = false;
   }
 
@@ -495,6 +509,7 @@
     slotWidth: slotWidth,
     height: HEIGHT,
     mark: mark,
+    pump: pump,
     open: openNook,
     count: function () { return slots.length; }
   };

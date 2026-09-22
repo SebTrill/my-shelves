@@ -44,7 +44,14 @@
     ['#2b4250', '#0e161b']
   ];
 
-  var CLEARANCE = 128;   // room the swung-open cover needs beside its hinge
+  var CLEARANCE = 10;    // just breathing room at the end of a run
+  /* How far the books after an open one step aside. It is reserved out of
+     every row's width when the shelves are packed, so the shuffle happens
+     entirely inside the case: no book and no nook is ever pushed out past a
+     pilaster, and whatever no longer fits simply stands on the next shelf.
+     Must match --push in the stylesheet; the rows are told it explicitly so
+     the two cannot drift apart. */
+  var PUSH = 130;
   var DWELL = 150;       // how long the pointer must settle before a book opens
   var PERSPECTIVE = 2600;
   var LIFT_Z = 84;
@@ -166,6 +173,28 @@
       .replace(/"/g, '&quot;');
   }
 
+  /* How heavy a keyline the lettering needs, from the cloth it is lettered
+     onto. Relative luminance, mapped so a dark leather gets nothing and a
+     pale linen gets a full one; above `FLIP` the cream ink cannot work at
+     all however it is outlined, so the ink goes dark and the keyline light. */
+  var EDGE_FROM = 0.26, EDGE_TO = 0.58, FLIP = 0.66;
+
+  function luminanceOf(hex) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (h.length !== 6) return 0.3;
+    var r = parseInt(h.slice(0, 2), 16) / 255;
+    var g = parseInt(h.slice(2, 4), 16) / 255;
+    var b = parseInt(h.slice(4, 6), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function inkEdgeFor(hex) {
+    var L = luminanceOf(hex);
+    var e = (L - EDGE_FROM) / (EDGE_TO - EDGE_FROM);
+    return { edge: Math.max(0, Math.min(1, e)).toFixed(2), flip: L > FLIP };
+  }
+
   function spineColor(book) {
     return clothOf(book)[0];
   }
@@ -185,7 +214,7 @@
        panelled  — cloth with double gilt rules at head and tail
        jacket    — a modern printed dust jacket
        library   — buckram with a typed paper label and a call number
-       half      — half-leather: leather spine, marbled paper boards
+       half      — half-bound: a leather spine over quiet boards
        paper     — a mass-market paperback, matte and creased
        folio     — a tall ornate binding with several gilt panels           */
   var BINDINGS = ['banded', 'panelled', 'jacket', 'library', 'half', 'paper', 'folio'];
@@ -224,9 +253,11 @@
     var seed = seedOf(book);
     var binding = bindingOf(book);
     var band = HEADBANDS[(seed >>> 13) % HEADBANDS.length];
-    /* three to five raised bands, spaced to the height of this particular
-       book so a ridge never lands half off the end of the spine */
-    var hubs = 3 + ((seed >>> 17) % 3);
+    /* Four or six raised bands — always an even number, and spaced so the run
+       reads the same upside down. Each ridge sits in the MIDDLE of its share
+       of the spine rather than at the end of it, which is what makes the gap
+       above the first band equal to the gap below the last. */
+    var hubs = 4 + ((seed >>> 17) % 2) * 2;
 
     var el = document.createElement('div');
     el.className = 'book-spine';
@@ -238,23 +269,23 @@
     el.tabIndex = 0;
     el.style.setProperty('--w', g.w + 'px');
     el.style.setProperty('--h', g.h + 'px');
-    el.style.setProperty('--hub-gap', ((g.h - 32) / (hubs + 1)).toFixed(1) + 'px');
+    el.style.setProperty('--hub-gap', ((g.h - 32) / hubs).toFixed(1) + 'px');
     el.style.setProperty('--band-a', band[0]);
     el.style.setProperty('--band-b', band[1]);
     /* which way the light has faded the cloth, and how far along the spine */
     el.style.setProperty('--sun', (14 + (seed >>> 21) % 40) + '%');
+    /* the keyline round the lettering, sized to the cloth underneath it */
+    var ink = inkEdgeFor(cloth[0]);
+    el.style.setProperty('--edge', ink.edge);
+    if (ink.flip) el.classList.add('ink-dark');
     el.title = (book.title || 'Untitled') + (book.authors ? ' — ' + book.authors : '');
 
-    /* Room for an author line and a publisher's device only on a spine wide
-       enough to carry them, and only where the title is short enough to spare
-       the space — the title always wins. A 20px paperback gets the title and
-       nothing else, which is exactly what a 20px paperback has. */
+    /* The title is the only lettering on a spine. The author's surname used to
+       be let down below it, but between them they were crowding short spines
+       and forcing titles into an ellipsis — and a title that has been cut to
+       "Ghost Town at …" tells you less than the same title set two points
+       smaller. The whole column is the title's now, and it is set to fit. */
     var roomy = g.w >= 27;
-    var sparesRoom = roomy && String(book.title || '').length <= 18;
-    var surname = sparesRoom ? surnameForSpine(book.authors) : '';
-    var author = surname
-      ? '<span class="byline">' + esc(surname) + '</span>'
-      : '';
     var device = roomy && g.h > 170
       ? '<i class="device">' + DEVICES[(seed >>> 3) % DEVICES.length] + '</i>'
       : '';
@@ -283,14 +314,12 @@
     el.innerHTML =
       '<div class="vol">' +
         ribbon +
-        '<div class="spine' + (author ? ' with-byline' : '') + '" style="background:' + spineGradient(cloth) + '">' +
+        '<div class="spine" style="background:' + spineGradient(cloth) + '">' +
           '<i class="grain"></i>' +
           '<i class="sunning"></i>' +
           '<i class="hubs"></i>' +
           '<i class="rules"></i><i class="rules tail"></i>' +
-          '<i class="marble"></i>' +
           '<span class="title">' + esc(book.title || 'Untitled') + '</span>' +
-          author +
           device +
           '<i class="foot"></i>' +
           '<i class="bumps"></i>' +
@@ -359,13 +388,25 @@
     return out;
   }
 
+  /* A row is filled only to `avail` less one push, because the last thing on
+     it still has to be able to step that far to the right without leaving the
+     case. Whatever no longer fits goes on to the next shelf — and since the
+     shelves are drawn from this list, a shelf that does not exist yet is
+     created by the overflow itself.
+
+     On a narrow window the reserve is capped at a third of the board, so a
+     phone does not end up with two books a shelf; and a single item wider
+     than the whole reserve-less board still stands alone rather than being
+     dropped. */
   function packShelves(elements, avail) {
+    var reserve = Math.min(PUSH, Math.floor(avail / 3));
+    var room = Math.max(120, avail - reserve);
     var rows = [];
     var cur = [];
     var used = 0;
     elements.forEach(function (el) {
       var w = parseFloat(el.style.getPropertyValue('--w')) || 30;
-      if (cur.length && used + GAP + w > avail) {
+      if (cur.length && used + GAP + w > room) {
         rows.push(cur);
         cur = [];
         used = 0;
@@ -377,6 +418,20 @@
     return rows;
   }
 
+  /* Belt and braces: whatever the packing decided, no row is allowed a push
+     bigger than the board actually left to its right. A row that somehow ends
+     flush — one enormous nook, a resize caught mid-flight — simply pushes
+     less far instead of pushing a book off the end. */
+  function fitPush(container) {
+    container.querySelectorAll('.bookcase .row').forEach(function (row) {
+      var last = row.lastElementChild;
+      if (!last) return;
+      var edge = row.getBoundingClientRect().right - PAD_RIGHT;
+      var room = Math.max(0, Math.floor(edge - last.getBoundingClientRect().right));
+      row.style.setProperty('--push', Math.min(PUSH, room) + 'px');
+    });
+  }
+
   function div(cls) {
     var d = document.createElement('div');
     d.className = cls;
@@ -385,20 +440,17 @@
 
   /* A long title on a short spine is set smaller rather than cut off — which
      is what a real binder does too. */
+  /* A long title on a short spine is set smaller rather than cut off — which
+     is what a real binder does too, and now that the title has the whole
+     column to itself there is a lot further it can go before it runs out.
+     Down to 6px: past that it stops being readable anyway, and a title that
+     long on a spine that short cannot be helped. */
   function fitSpineType(root) {
     root.querySelectorAll('.spine .title').forEach(function (span) {
-      for (var fs = 13; fs >= 9; fs -= 0.5) {
+      for (var fs = 13; fs >= 6; fs -= 0.5) {
         span.style.fontSize = fs + 'px';
         if (span.scrollHeight <= span.clientHeight + 1) break;
       }
-    });
-    /* the author's name gives way before the title does */
-    root.querySelectorAll('.spine .byline').forEach(function (span) {
-      for (var fs = 9; fs >= 6.5; fs -= 0.5) {
-        span.style.fontSize = fs + 'px';
-        if (span.scrollHeight <= span.clientHeight + 1) break;
-      }
-      if (span.scrollHeight > span.clientHeight + 1) span.remove();
     });
   }
 
@@ -432,6 +484,14 @@
       if (openEl) openEl.classList.remove('is-open');
       openEl = el;
       if (el) el.classList.add('is-open');
+      nudgeNooks();
+    }
+
+/* Anything standing in the row that is drawn somewhere other than the DOM
+       — a nook's model — has to be told the row is about to move, because a
+       CSS transition raises no event it can follow. */
+    function nudgeNooks() {
+      if (window.Nooks && typeof window.Nooks.pump === 'function') window.Nooks.pump(760);
     }
 
     container.addEventListener('mouseover', function (e) {
@@ -539,6 +599,7 @@
 
     container.replaceChildren(carcase);
     fitSpineType(container);
+    fitPush(container);
     cancelDrift(container);
     measureCovers(books);
   }
@@ -645,6 +706,9 @@
       if (el.dataset.id !== id) return;
       var sp = el.querySelector('.spine');
       if (sp) sp.style.background = spineGradient(cloth);
+      var ink = inkEdgeFor(cloth[0]);
+      el.style.setProperty('--edge', ink.edge);
+      el.classList.toggle('ink-dark', ink.flip);
     });
     document.querySelectorAll('.mini-spine').forEach(function (el) {
       if (el.dataset.id === id) el.style.background = cloth[0];
